@@ -12,8 +12,11 @@ import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
 class TypedAnswerComparisonTest : RobolectricTest() {
-    private fun compare(expected: String, provided: String, vararg rules: AnswerNormalizationRule): String =
-        compareTypedAnswer(expected, provided, true, AnswerNormalizer(rules.toSet()), col::compareAnswer)
+    private fun compare(
+        expected: String,
+        provided: String,
+        vararg rules: AnswerNormalizationRule,
+    ): String = compareTypedAnswer(expected, provided, true, AnswerNormalizer(rules.toSet()), col::compareAnswer)
 
     @Test
     fun `disabled preserves exact upstream output`() {
@@ -43,7 +46,13 @@ class TypedAnswerComparisonTest : RobolectricTest() {
 
     @Test
     fun `ignored punctuation stays green while missing suffix stays gray`() {
-        val result = compare("adb devices -l", "ADB devices.", AnswerNormalizationRule.IGNORE_CASE, AnswerNormalizationRule.IGNORE_PUNCTUATION)
+        val result =
+            compare(
+                "adb devices -l",
+                "ADB devices.",
+                AnswerNormalizationRule.IGNORE_CASE,
+                AnswerNormalizationRule.IGNORE_PUNCTUATION,
+            )
         assertTrue("<span class=typeGood>ADB devices.</span>" in result)
         assertTrue("class=typeMissed" in result)
         assertFalse("class=typeBad" in result)
@@ -59,7 +68,13 @@ class TypedAnswerComparisonTest : RobolectricTest() {
 
     @Test
     fun `missing characters remain incorrect`() {
-        val result = compare("adb devices -l", "ADB devices", AnswerNormalizationRule.IGNORE_CASE, AnswerNormalizationRule.IGNORE_PUNCTUATION)
+        val result =
+            compare(
+                "adb devices -l",
+                "ADB devices",
+                AnswerNormalizationRule.IGNORE_CASE,
+                AnswerNormalizationRule.IGNORE_PUNCTUATION,
+            )
         assertTrue("class=typeBad" in result || "class=typeMissed" in result)
     }
 

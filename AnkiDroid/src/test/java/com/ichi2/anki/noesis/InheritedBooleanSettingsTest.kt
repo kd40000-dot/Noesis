@@ -107,10 +107,11 @@ class InheritedBooleanSettingsTest : RobolectricTest() {
         val filtered = addDynamicDeck("Filtered")
         val settings = col.answerNormalizationSettings()
         settings.setDeckOverride(IGNORE_CASE, home, true)
-        val card = Card(col).apply {
-            did = filtered
-            oDid = home
-        }
+        val card =
+            Card(col).apply {
+                did = filtered
+                oDid = home
+            }
         assertEquals(EffectiveBooleanSetting(true, true), settings.forCard(IGNORE_CASE, card))
         assertFailsWith<IllegalArgumentException> { settings.setDeckOverride(IGNORE_CASE, filtered, true) }
         card.did = home

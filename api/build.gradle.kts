@@ -19,6 +19,7 @@ configure<LibraryExtension> {
     }
 
     defaultConfig {
+        manifestPlaceholders["noesisProviderPermission"] = "$noesisApplicationId.permission.READ_WRITE_DATABASE"
         minSdk =
             libs.versions.apiMinSdk
                 .get()
@@ -32,6 +33,7 @@ configure<LibraryExtension> {
     }
     buildTypes {
         debug {
+            manifestPlaceholders["noesisProviderPermission"] = "$noesisApplicationId.debug.permission.READ_WRITE_DATABASE"
             buildConfigField(
                 "String",
                 "READ_WRITE_PERMISSION",

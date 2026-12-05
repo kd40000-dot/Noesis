@@ -94,6 +94,9 @@ jobs:
       - name: Restore Gradle caches
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Prefetch Robolectric SDKs through Gradle
+        run: ./gradlew :AnkiDroid:robolectricSdkDownload -PnoesisChannel="$NOESIS_CHANNEL" --stacktrace
+
       - name: Build debug APKs and run unit tests
         run: ./gradlew :AnkiDroid:assembleFullDebug :AnkiDroid:testFullDebugUnitTest -PnoesisChannel="$NOESIS_CHANNEL" --stacktrace
 
