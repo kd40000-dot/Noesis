@@ -2,12 +2,6 @@ name: 🛠️ Code Quality Checks
 
 on:
   workflow_dispatch:
-  pull_request:
-  push:
-    # Ignore merge queue branches on push; avoids merge_group+push concurrency race since ref is same
-    branches-ignore:
-      - 'gh-readonly-queue/**'
-  merge_group:
 
 permissions:
   contents: read
@@ -40,10 +34,9 @@ jobs:
         with:
           # Use open source provider: https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#basic-caching
           cache-provider: basic
-          # Only write to the cache for builds on the 'main' branches, stops branches evicting main cache
-          # Builds on other branches will only read from main branch cache writes
+          # Write audit caches on the Noesis integration branch only.
           # Comment this and the with: above out for performance testing on a branch
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/rebuild/main' }}
 
       - name: Test build logic
         run: ./gradlew -p buildSrc test --daemon

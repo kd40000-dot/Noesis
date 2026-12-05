@@ -6,263 +6,132 @@ on:
       - rebuild/main
     paths-ignore:
       - HANDOFF.md
+      - 'docs/**'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Validation or signed candidate (full validation required for signing)
+        type: choice
+        options:
+          - focused
+          - full
+          - candidate
+        default: full
+        required: true
+      channel:
+        description: Application channel (production is manual only)
+        type: choice
+        options:
+          - development
+          - production
+        default: development
+        required: true
+      publish:
+        description: Publish a new, monotonic release (candidate mode only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# Serialize to avoid overlapping dependency downloads and interrupted signing/publication.
 concurrency:
   group: noesis-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  preflight:
+  plan:
+    name: Plan validation and release
+    if: github.ref == 'refs/heads/rebuild/main'
     runs-on: ubuntu-latest
     outputs:
-      full: ${{ steps.scope.outputs.full }}
+      channel: ${{ steps.plan.outputs.channel }}
+      full: ${{ steps.plan.outputs.full }}
+      candidate: ${{ steps.plan.outputs.candidate }}
+      publish: ${{ steps.plan.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Test manifest verifier without Android build
-        run: python3 -m unittest discover -s tools -p test_verify_noesis_apk.py -v
-      - name: Determine validation scope
-        id: scope
-        env:
-          BEFORE: ${{ github.event.before }}
-          EVENT: ${{ github.event_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          full=true
-          if [[ "$EVENT" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
-            if git fetch --no-tags --depth=1 origin "$BEFORE" && git diff --name-only -z "$BEFORE" HEAD > "$RUNNER_TEMP/noesis-changes"; then
-              full=false
-              while IFS= read -r -d '' path; do
-                case "$path" in
-                  HANDOFF.md|tools/verify_noesis_apk.py|tools/test_verify_noesis_apk.py|.github/workflows/noesis_baseline.yml) ;;
-                  *) full=true ;;
-                esac
-              done < "$RUNNER_TEMP/noesis-changes"
-            fi
-          fi
-          echo "full=$full" >> "$GITHUB_OUTPUT"
-          echo "Full application debug and test matrix required: $full"
+          fetch-depth: 2
 
-  debug:
-    name: Debug and unit tests (${{ matrix.channel }})
-    needs: preflight
-    if: needs.preflight.outputs.full == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        channel: [production, development]
-    env:
-      NOESIS_CHANNEL: ${{ matrix.channel }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Set up upstream JDK
-        uses: actions/setup-java@v5
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        with:
-          distribution: jetbrains
-          java-version: '21'
-
-      - name: Configure preinstalled Android SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$sdkmanager"
-          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
-          echo "$(dirname "$sdkmanager")" >> "$GITHUB_PATH"
-          "$sdkmanager" --sdk_root="$sdk_root" --version
-          if [[ ! -f "$sdk_root/platforms/android-36/android.jar" ]]; then
-            "$sdkmanager" --sdk_root="$sdk_root" 'platforms;android-36'
-          fi
-          test -f "$sdk_root/platforms/android-36/android.jar"
-
-      - name: Restore Gradle caches
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Prefetch Robolectric SDKs through Gradle
-        run: ./gradlew :AnkiDroid:robolectricSdkDownload -PnoesisChannel="$NOESIS_CHANNEL" --stacktrace
-
-      - name: Build debug APKs and run unit tests
-        run: ./gradlew :AnkiDroid:assembleFullDebug :AnkiDroid:testFullDebugUnitTest -PnoesisChannel="$NOESIS_CHANNEL" --stacktrace
-
-      - name: Upload debug APKs (test only)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: INTERNAL-TEST-ONLY-noesis-${{ matrix.channel }}-debug-apks
-          path: AnkiDroid/build/outputs/apk/full/debug/*.apk
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Upload unit test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: noesis-${{ matrix.channel }}-unit-test-reports
-          path: |
-            AnkiDroid/build/reports/tests/testFullDebugUnitTest/
-            AnkiDroid/build/test-results/testFullDebugUnitTest/
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Verify debug APK identity and manifest
-        run: python3 tools/verify_noesis_apk.py "$NOESIS_CHANNEL" debug AnkiDroid/build/outputs/apk/full/debug/*.apk
-
-  release:
-    name: Compile unsigned release (${{ matrix.channel }})
-    needs: preflight
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        channel: [production, development]
-    env:
-      NOESIS_CHANNEL: ${{ matrix.channel }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Set up upstream JDK
-        uses: actions/setup-java@v5
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        with:
-          distribution: jetbrains
-          java-version: '21'
-
-      - name: Configure preinstalled Android SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$sdkmanager"
-          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
-          echo "$(dirname "$sdkmanager")" >> "$GITHUB_PATH"
-          "$sdkmanager" --sdk_root="$sdk_root" --version
-          if [[ ! -f "$sdk_root/platforms/android-36/android.jar" ]]; then
-            "$sdkmanager" --sdk_root="$sdk_root" 'platforms;android-36'
-          fi
-          test -f "$sdk_root/platforms/android-36/android.jar"
-
-      - name: Restore Gradle caches
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Compile unsigned release variant
-        run: ./gradlew :AnkiDroid:assembleFullRelease -PnoesisChannel="$NOESIS_CHANNEL" -PabiFilter=arm64-v8a --stacktrace
-
-      - name: Mark unsigned APKs as non-installable
-        run: |
-          mkdir -p internal-unsigned
-          for apk in AnkiDroid/build/outputs/apk/full/release/*.apk; do
-            cp "$apk" "internal-unsigned/$(basename "$apk").unsigned"
-          done
-
-      - name: Upload unsigned release APK for verification only
-        uses: actions/upload-artifact@v4
-        with:
-          name: INTERNAL-DO-NOT-INSTALL-noesis-${{ matrix.channel }}-unsigned-release
-          path: internal-unsigned/*.apk.unsigned
-          if-no-files-found: error
-          retention-days: 14
-
-  verify-release:
-    name: Verify unsigned release (${{ matrix.channel }})
-    needs: release
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        channel: [production, development]
-    env:
-      NOESIS_CHANNEL: ${{ matrix.channel }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: INTERNAL-DO-NOT-INSTALL-noesis-${{ matrix.channel }}-unsigned-release
-          path: unsigned-release
-      - name: Verify unsigned release identity and manifest
-        run: |
-          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          for apk in unsigned-release/*.apk.unsigned; do mv "$apk" "${apk%.unsigned}"; done
-          python3 tools/verify_noesis_apk.py "$NOESIS_CHANNEL" release unsigned-release/*.apk
-
-
-  delivery-gate:
-    name: Check development release history
-    needs: [debug, verify-release]
-    if: success() && github.ref == 'refs/heads/rebuild/main'
-    runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.version.outputs.build }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      NOESIS_CHANNEL: development
-      AUTOMATIC: 'true'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Test release history rules
-        run: python3 tools/noesis_release.py --self-test
-      - name: Check whether this version needs a signed build
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$AUTOMATIC" == true ]]; then
-            build="$(python3 tools/noesis_release.py should-build "$NOESIS_CHANNEL")"
-          else
-            build=true
-          fi
-          [[ "$build" == true || "$build" == false ]]
-          echo "build=$build" >> "$GITHUB_OUTPUT"
-          echo "Signed build required: $build"
-
-  signed-development:
-    name: Sign development APK
-    needs: delivery-gate
-    if: needs.delivery-gate.outputs.build == 'true' && github.ref == 'refs/heads/rebuild/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    environment: noesis-development
-    env:
-      NOESIS_CHANNEL: development
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Test verification scripts
+      - name: Test release and manifest tools
         run: |
           python3 tools/noesis_release.py --self-test
           python3 tools/verify_noesis_certificate.py --self-test
           python3 -m unittest discover -s tools -p test_verify_noesis_apk.py -v
 
+      - name: Determine validation scope and release intent
+        id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          MODE: ${{ inputs.mode }}
+          CHANNEL: ${{ inputs.channel }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          channel=development
+          full=false
+          candidate=false
+          publish=false
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            channel="$CHANNEL"
+            case "$channel" in development|production) ;; *) exit 1 ;; esac
+            case "$MODE" in
+              focused) ;;
+              full) full=true ;;
+              candidate) full=true; candidate=true ;;
+              *) exit 1 ;;
+            esac
+            if [[ "$REQUEST_PUBLISH" == true ]]; then
+              [[ "$candidate" == true ]] || { echo "Publication requires candidate mode"; exit 1; }
+              python3 tools/noesis_release.py check-new "$channel"
+              publish=true
+            fi
+            if [[ "$channel" == production ]]; then full=true; fi
+          else
+            candidate="$(python3 tools/noesis_release.py should-build development)"
+            [[ "$candidate" == true || "$candidate" == false ]]
+            if [[ "$candidate" == true ]]; then full=true; publish=true; fi
+            # Build-system, dependency or API changes get the full Linux gate, even
+            # without a new application version. Uncertain history fails safe to full.
+            if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]] &&
+               git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+               git diff --name-only -z "$BEFORE" HEAD > "$RUNNER_TEMP/noesis-changes"; then
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  .github/workflows/*|tools/noesis*|tools/verify_noesis*|api/*|gradle/*|buildSrc/*|*.gradle|*.gradle.kts|gradle.properties|settings.gradle*) full=true ;;
+                esac
+              done < "$RUNNER_TEMP/noesis-changes"
+            else
+              full=true
+            fi
+          fi
+          {
+            echo "channel=$channel"
+            echo "full=$full"
+            echo "candidate=$candidate"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "Channel=$channel full=$full candidate=$candidate publish=$publish"
+
+  validate:
+    name: Linux validation and candidate build
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      NOESIS_CHANNEL: ${{ needs.plan.outputs.channel }}
+      FULL: ${{ needs.plan.outputs.full }}
+      CANDIDATE: ${{ needs.plan.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Set up upstream JDK
         uses: actions/setup-java@v5
         env:
@@ -280,14 +149,120 @@ jobs:
           test -x "$sdkmanager"
           echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
-          echo "$(dirname "$sdkmanager")" >> "$GITHUB_PATH"
-          "$sdkmanager" --sdk_root="$sdk_root" --version
           if [[ ! -f "$sdk_root/platforms/android-36/android.jar" ]]; then
             "$sdkmanager" --sdk_root="$sdk_root" 'platforms;android-36'
           fi
           test -f "$sdk_root/platforms/android-36/android.jar"
 
-      - name: Build signed universal release APK
+      - name: Restore and save Gradle caches
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Cache actual Robolectric runtime SDK downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: noesis-robolectric-v1-${{ runner.os }}-${{ hashFiles('AnkiDroid/robolectricDownloader.gradle', 'gradle/libs.versions.toml') }}-${{ needs.plan.outputs.full }}
+          restore-keys: |
+            noesis-robolectric-v1-${{ runner.os }}-${{ hashFiles('AnkiDroid/robolectricDownloader.gradle', 'gradle/libs.versions.toml') }}-
+
+      - name: Kotlin formatting checks
+        run: ./gradlew :AnkiDroid:ktlintMainSourceSetCheck :AnkiDroid:ktlintTestSourceSetCheck -PnoesisChannel="$NOESIS_CHANNEL" --stacktrace
+
+      - name: Focused native regression tests
+        if: needs.plan.outputs.full != 'true'
+        run: |
+          ./gradlew :AnkiDroid:testFullDebugUnitTest -PnoesisChannel="$NOESIS_CHANNEL" \
+            --tests 'com.ichi2.anki.noesis.*' \
+            --tests '*TypeAnswerTest' \
+            --tests 'com.ichi2.anki.CardBrowserTest' \
+            --tests 'com.ichi2.anki.NoteEditorTest' \
+            --tests 'com.ichi2.anki.NoteEditorInsetsTest' \
+            --tests '*PreferencesAnalyticsTest' --stacktrace
+
+      - name: Full Linux application and standalone API unit tests
+        if: needs.plan.outputs.full == 'true'
+        run: ./gradlew :AnkiDroid:testFullDebugUnitTest :api:testDebugUnitTest -PnoesisChannel="$NOESIS_CHANNEL" --stacktrace
+
+      - name: Android lint
+        if: needs.plan.outputs.full == 'true'
+        run: ./gradlew :AnkiDroid:lintFullDebug :api:lintDebug -PnoesisChannel="$NOESIS_CHANNEL" --stacktrace
+
+      - name: Build universal release once (unsigned)
+        if: needs.plan.outputs.full == 'true'
+        run: ./gradlew :AnkiDroid:assembleFullRelease -PnoesisChannel="$NOESIS_CHANNEL" -Duniversal-apk=true --no-daemon --no-configuration-cache --stacktrace
+
+      - name: Verify universal APK and prepare exact signing input
+        if: needs.plan.outputs.full == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(AnkiDroid/build/outputs/apk/full/release/*universal*.apk)
+          test "${#apks[@]}" -eq 1
+          apk="${apks[0]}"
+          python3 tools/verify_noesis_apk.py "$NOESIS_CHANNEL" release "$apk"
+          zipalign="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+          test -x "$zipalign"
+          mkdir -p internal-unsigned
+          # Align before signing. Keep the final aligned file as the sole signing input.
+          "$zipalign" -P 16 4 "$apk" internal-unsigned/noesis.apk.unsigned
+          "$zipalign" -c -P 16 4 internal-unsigned/noesis.apk.unsigned
+          (cd internal-unsigned && sha256sum noesis.apk.unsigned > SHA256SUMS.txt)
+          python3 tools/noesis_release.py metadata "$NOESIS_CHANNEL" > internal-unsigned/release-metadata.json
+
+      - name: Upload exact unsigned candidate (internal only)
+        if: needs.plan.outputs.candidate == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: INTERNAL-DO-NOT-INSTALL-noesis-unsigned-candidate
+          path: internal-unsigned/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noesis-linux-validation-reports
+          path: |
+            AnkiDroid/build/reports/tests/testFullDebugUnitTest/
+            AnkiDroid/build/test-results/testFullDebugUnitTest/
+            AnkiDroid/build/reports/lint-results-fullDebug.*
+            api/build/reports/tests/testDebugUnitTest/
+            api/build/test-results/testDebugUnitTest/
+            api/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 14
+
+  sign:
+    name: Sign the already-built universal APK
+    needs: [plan, validate]
+    if: needs.plan.outputs.candidate == 'true' && github.ref == 'refs/heads/rebuild/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: noesis-${{ needs.plan.outputs.channel }}
+    env:
+      NOESIS_CHANNEL: ${{ needs.plan.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: INTERNAL-DO-NOT-INSTALL-noesis-unsigned-candidate
+          path: internal-unsigned
+
+      - name: Check exact artifact and source
+        run: |
+          set -euo pipefail
+          (cd internal-unsigned && sha256sum --check SHA256SUMS.txt)
+          python3 tools/noesis_release.py metadata "$NOESIS_CHANNEL" > "$RUNNER_TEMP/noesis-metadata.json"
+          cmp "$RUNNER_TEMP/noesis-metadata.json" internal-unsigned/release-metadata.json
+
+      - name: Sign without rebuilding or passing credentials to Gradle
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -305,65 +280,59 @@ jobs:
           trap 'rm -f "$keystore"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unset KEYSTORE_BASE64
-          case "$NOESIS_CHANNEL" in
-            production) prefix=NOESIS_PROD_ ;;
-            development) prefix=NOESIS_DEV_ ;;
-            *) exit 1 ;;
-          esac
-          export "${prefix}KEYSTORE_PATH=$keystore"
-          export "${prefix}STORE_PASSWORD=$STORE_PASSWORD"
-          export "${prefix}KEY_ALIAS=$KEY_ALIAS"
-          export "${prefix}KEY_PASSWORD=$KEY_PASSWORD"
-          unset STORE_PASSWORD KEY_ALIAS KEY_PASSWORD
-          ./gradlew :AnkiDroid:assembleFullRelease -PnoesisChannel="$NOESIS_CHANNEL" -Duniversal-apk=true --no-daemon --no-configuration-cache --stacktrace
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          apksigner="$(find "$sdk_root/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          mkdir -p signed-candidate
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "signed-candidate/noesis-$NOESIS_CHANNEL.apk" internal-unsigned/noesis.apk.unsigned
 
-      - name: Verify universal APK identity and certificate
+      - name: Verify final APK identity, alignment and permanent certificate
         shell: bash
         env:
           EXPECTED_CERT_SHA256: ${{ vars.CERT_SHA256 }}
         run: |
           set -euo pipefail
           : "${EXPECTED_CERT_SHA256:?Missing pinned certificate fingerprint}"
-          shopt -s nullglob
-          apks=(AnkiDroid/build/outputs/apk/full/release/*universal*.apk)
-          test "${#apks[@]}" -eq 1
-          apk="${apks[0]}"
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          apk="signed-candidate/noesis-$NOESIS_CHANNEL.apk"
           python3 tools/verify_noesis_apk.py "$NOESIS_CHANNEL" release "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -x "$apksigner"
+          zipalign="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+          "$zipalign" -c -P 16 4 "$apk"
           report="$("$apksigner" verify --verbose --print-certs "$apk")"
           printf '%s\n' "$report"
           printf '%s\n' "$report" | python3 tools/verify_noesis_certificate.py "$EXPECTED_CERT_SHA256"
-          mkdir -p signed-candidate
-          cp "$apk" "signed-candidate/noesis-$NOESIS_CHANNEL.apk"
+          rm -f signed-candidate/*.idsig
           (cd signed-candidate && sha256sum ./*.apk > SHA256SUMS.txt)
-          python3 tools/noesis_release.py metadata "$NOESIS_CHANNEL" > signed-candidate/release-metadata.json
+          cp internal-unsigned/release-metadata.json signed-candidate/release-metadata.json
 
       - name: Upload verified signed candidate
         uses: actions/upload-artifact@v4
         with:
-          name: noesis-development-signed-candidate
+          name: noesis-${{ needs.plan.outputs.channel }}-signed-candidate
           path: signed-candidate/
           if-no-files-found: error
           retention-days: 14
 
-  publish-development:
+  publish:
     name: Publish verified installable release
-    needs: signed-development
-    if: github.ref == 'refs/heads/rebuild/main'
+    needs: [plan, sign]
+    if: needs.plan.outputs.publish == 'true' && github.ref == 'refs/heads/rebuild/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      NOESIS_CHANNEL: development
+      NOESIS_CHANNEL: ${{ needs.plan.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: noesis-development-signed-candidate
+          name: noesis-${{ needs.plan.outputs.channel }}-signed-candidate
           path: signed-candidate
       - name: Verify artifact checksum and publish monotonic release
         shell: bash

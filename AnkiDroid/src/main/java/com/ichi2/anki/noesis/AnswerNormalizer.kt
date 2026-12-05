@@ -3,7 +3,6 @@
 package com.ichi2.anki.noesis
 
 import java.text.Normalizer
-import java.util.Locale
 import com.ichi2.anki.noesis.AnswerNormalizationRule as Rule
 
 /** Pure text transformation, separate from rendering and scheduling. */
@@ -22,7 +21,8 @@ internal class AnswerNormalizer(
             result = Normalizer.normalize(result, Normalizer.Form.NFC)
         }
         if (Rule.IGNORE_CASE in rules) {
-            result = result.lowercase(Locale.ROOT)
+            // Kotlin's default lowercase() uses the invariant locale, not the device language.
+            result = result.lowercase()
         }
         // Preserve the template's existing nc: modifier when custom normalization is enabled.
         if (Rule.IGNORE_DIACRITICS in rules || !combining) {

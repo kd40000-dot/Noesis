@@ -2,6 +2,7 @@
 
 package com.ichi2.anki.noesis
 
+import android.annotation.SuppressLint
 import java.text.BreakIterator
 import java.util.Locale
 import com.ichi2.anki.noesis.AnswerNormalizationRule as Rule
@@ -31,6 +32,8 @@ private fun List<ProjectedPoint>.plainText(): String =
  * normalization is checked before using the projection (context-sensitive case mappings and
  * composition across removed characters can otherwise produce different results).
  */
+// Character segmentation is internal comparison logic, not localized display text.
+@SuppressLint("LocaleRootUsage")
 internal fun projectNormalizedAnswer(
     text: String,
     normalized: String,

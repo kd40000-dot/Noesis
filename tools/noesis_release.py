@@ -152,7 +152,9 @@ if __name__ == "__main__":
         print(json.dumps(metadata(sys.argv[2]), indent=2))
     elif len(sys.argv) == 3 and sys.argv[1] == "should-build":
         print(str(should_build(metadata(sys.argv[2]), release_history(os.environ["GITHUB_REPOSITORY"]))).lower())
+    elif len(sys.argv) == 3 and sys.argv[1] == "check-new":
+        check_history(metadata(sys.argv[2]), release_history(os.environ["GITHUB_REPOSITORY"]))
     elif len(sys.argv) == 4 and sys.argv[1] == "publish":
         publish(sys.argv[2], Path(sys.argv[3]))
     else:
-        sys.exit("Usage: noesis_release.py --self-test | metadata CHANNEL | should-build CHANNEL | publish CHANNEL DIRECTORY")
+        sys.exit("Usage: noesis_release.py --self-test | metadata CHANNEL | should-build CHANNEL | check-new CHANNEL | publish CHANNEL DIRECTORY")

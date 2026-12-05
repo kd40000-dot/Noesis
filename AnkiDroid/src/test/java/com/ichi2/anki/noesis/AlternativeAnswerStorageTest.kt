@@ -84,8 +84,7 @@ class AlternativeAnswerStorageTest : RobolectricTest() {
         col.addNote(note, 1L)
         val reloaded = col.getNote(note.id)
         assertEquals(answers.copy(enabled = false), storage.read(reloaded, "Back"))
-        storage.write(reloaded, "Back", null)
-        col.updateNote(reloaded)
+        reloaded.update { storage.write(this, "Back", null) }
         val saved = col.getNote(note.id)
         assertNull(storage.read(saved, "Back"))
         assertEquals(answers, storage.read(saved, "Front"))
@@ -118,8 +117,7 @@ class AlternativeAnswerStorageTest : RobolectricTest() {
         val note = provision()
         col.addNote(note, 1L)
         val answers = AlternativeAnswerSet(true, listOf("hiểm nguy"))
-        storage.write(note, "Back", answers)
-        col.updateNote(note)
+        note.update { storage.write(this, "Back", answers) }
         assertEquals(answers, storage.read(col.getNote(note.id), "Back"))
         col.undo()
         assertNull(storage.read(col.getNote(note.id), "Back"))
