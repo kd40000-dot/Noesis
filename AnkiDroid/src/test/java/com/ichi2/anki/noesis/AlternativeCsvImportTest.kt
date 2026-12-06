@@ -49,7 +49,11 @@ class AlternativeCsvImportTest : RobolectricTest() {
                         .addAllFieldColumns(listOf(1, 2, 0))
                         .build(),
                 ).build()
-        return ImportCsvRequest.newBuilder().setPath(file.absolutePath).setMetadata(metadata).build()
+        return ImportCsvRequest
+            .newBuilder()
+            .setPath(file.absolutePath)
+            .setMetadata(metadata)
+            .build()
     }
 
     @Test
@@ -122,7 +126,12 @@ class AlternativeCsvImportTest : RobolectricTest() {
             AlternativeCsvImport.prepare(col, update, AlternativeCsvMapping("Back", listOf(3)), tempFolder.root)
         }
         assertTrue(col.findNotes("").isEmpty())
-        assertTrue(tempFolder.root.listFiles().orEmpty().none { it.name.startsWith("noesis-alternatives-") })
+        assertTrue(
+            tempFolder.root
+                .listFiles()
+                .orEmpty()
+                .none { it.name.startsWith("noesis-alternatives-") },
+        )
     }
 
     @Test
