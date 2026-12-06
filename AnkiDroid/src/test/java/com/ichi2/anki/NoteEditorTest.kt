@@ -18,10 +18,12 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import anki.config.ConfigKey
 import anki.notetypes.StockNotetype
@@ -43,6 +45,7 @@ import com.ichi2.anki.libanki.testutils.AnkiTest
 import com.ichi2.anki.model.SelectableDeck
 import com.ichi2.anki.noteeditor.getNoteEditorFragment
 import com.ichi2.anki.noteeditor.openNoteEditorWithArgs
+import com.ichi2.anki.noesis.AlternativeAnswerEditorDialog
 import com.ichi2.testutils.getString
 import kotlinx.coroutines.runBlocking
 import org.hamcrest.MatcherAssert.assertThat
@@ -64,6 +67,42 @@ import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
 class NoteEditorTest : RobolectricTest() {
+    @Test
+    fun `accepted answer dialog can add and remove a row`() {
+        val editor = getNoteEditorAdding(NoteType.BASIC).build()
+        val dialog =
+            AlternativeAnswerEditorDialog().apply {
+                arguments =
+                    Bundle().apply {
+                        putString(AlternativeAnswerEditorDialog.KEY_FIELD, "Back")
+                    }
+            }
+        dialog.showNow(editor.childFragmentManager, "acceptedAnswersTest")
+
+        onView(withText(R.string.noesis_answers_add)).inRoot(isDialog()).perform(click())
+        onView(withText(R.string.noesis_answers_remove)).inRoot(isDialog()).check(matches(isDisplayed()))
+        onView(withText(R.string.noesis_answers_remove)).inRoot(isDialog()).perform(click())
+        dialog.dismissNow()
+    }
+
+    @Test
+    fun `accepted answer dialog displays saved alternative`() {
+        val editor = getNoteEditorAdding(NoteType.BASIC).build()
+        val dialog =
+            AlternativeAnswerEditorDialog().apply {
+                arguments =
+                    Bundle().apply {
+                        putString(AlternativeAnswerEditorDialog.KEY_FIELD, "Back")
+                        putBoolean(AlternativeAnswerEditorDialog.KEY_ENABLED, true)
+                        putStringArrayList(AlternativeAnswerEditorDialog.KEY_ROWS, arrayListOf("Existing alternative"))
+                    }
+            }
+        dialog.showNow(editor.childFragmentManager, "acceptedAnswersTest")
+
+        onView(withText("Existing alternative")).inRoot(isDialog()).check(matches(isDisplayed()))
+        dialog.dismissNow()
+    }
+
     @Test
     @Config(qualifiers = "en")
     fun verifyCardsList() {

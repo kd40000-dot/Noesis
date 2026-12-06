@@ -90,7 +90,8 @@ internal class AlternativeAnswerEditorDialog : DialogFragment() {
         val wrapper =
             TextInputLayout(context).apply {
                 hint = getString(R.string.noesis_answers_alternative)
-                addView(input, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                // TextInputLayout reuses these parameters on its internal LinearLayout child.
+                addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
         row.addView(wrapper)
         row.addView(
