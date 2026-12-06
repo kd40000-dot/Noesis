@@ -391,6 +391,11 @@ Legacy references include `chatgpt/typed-retry-andors-provider`, `checkpoint/typ
 
 - Run 47654103562 passed Kotlin formatting, full application/API unit tests (including inline editor regressions) and conflict scan. Android lint failed on one obsolete unused string, noesis_answers_menu, left after removing the overflow action. Removed only that resource; no lint suppression or behavior/test/version changes. APK assembly, signing and publication did not run. Replacement full validation pending.
 
+## Alpha.7 release and device acceptance — 2026-12-06
+
+- Alpha.7 build 47661049992 completed all four CI jobs successfully, including full Linux application/API tests, lint, universal APK assembly, exact artifact verification, permanent signing and publication; conflict scan also passed. Verified published development APK, version code 422504007, source 979b7ed. Owner reported all nine device acceptance tests passed: top toggle and selector placement, inline Add placement, automatic keyboard, field-switch preservation, disable/re-enable retention, save/reopen, accepted alternatives in review, native wrong-answer highlighting, and unchanged ordinary cards. Rotation/process restoration, live sync and external schema/bulk changes were not part of this acceptance.
+- Inline editor milestone complete for development. Next implement MULTI-07, explicit opt-in multi-answer CSV mapping/import, preserving ordinary CSV behavior and managed field safety. No new release or feature change in this documentation commit.
+
 ## Next milestone
 
-Complete alpha.7 signed development delivery and phone acceptance, then implement explicit multi-answer CSV mapping/import. Live sync, external schema/bulk edits, orphan recovery, manual Windows/emulator audits, retry/rating, alternative-specific audio, JavaScript/media APIs and production hardening remain outstanding. Production signing is not provisioned.
+Implement explicit multi-answer CSV mapping/import. Live sync, external schema/bulk edits, orphan recovery, manual Windows/emulator audits, retry/rating, alternative-specific audio, JavaScript/media APIs and production hardening remain outstanding. Production signing is not provisioned.

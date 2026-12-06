@@ -37,4 +37,8 @@ Both reviewer paths compare the ordinary primary answer first using existing nat
 
 ## Inline note editor (alpha.7)
 
-The approved UI replaces the overflow flow with an alternative-answer toggle above ordinary fields, explicit field selector and rows directly below the selected field. No duplicated primary answer or separate Apply. Independent field drafts preserve data on switching; global disable retains values. Ordinary Save stages the existing managed payload, with validation and schema consent retained. Native keyboard focus is requested when adding a row. CI and on-device testing pending.
+The approved UI replaces the overflow flow with an alternative-answer toggle above ordinary fields, explicit field selector and rows directly below the selected field. No duplicated primary answer or separate Apply. Independent field drafts preserve data on switching; global disable retains values. Ordinary Save stages the existing managed payload, with validation and schema consent retained. Native keyboard focus is requested when adding a row.
+
+## Alpha.7 verification
+
+Alpha.7 build 47661049992 completed all four CI jobs successfully, including full Linux application/API tests, lint, universal APK assembly, exact artifact verification, permanent signing and publication; conflict scan also passed. Verified published development APK, version code 422504007, source 979b7ed. Owner reported all nine device acceptance tests passed: top toggle and selector placement, inline Add placement, automatic keyboard, field-switch preservation, disable/re-enable retention, save/reopen, accepted alternatives in review, native wrong-answer highlighting, and unchanged ordinary cards. Rotation/process restoration, live sync and external schema/bulk changes were not part of this acceptance.
