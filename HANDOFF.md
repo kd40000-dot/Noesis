@@ -387,6 +387,10 @@ Legacy references include `chatgpt/typed-retry-andors-provider`, `checkpoint/typ
 - Introduced InlineAlternativeAnswers with explicit selector, per-field drafts, global toggle, focus and explicit IME request, saved-instance-state draft, validation before native Save/preview, and ordinary hidden payload unchanged until staging. Preserves existing first-use schema consent and save-first guard; no collection format migration. Switching fields preserves rows and enabled entries; disabling deactivates all known entries while retaining values. Existing enabled fields reopen selecting first active field. Unsupported note types remain excluded. Removed overflow entry and updated native menu assertions.
 - Inline integration regressions cover field placement, independent lists, global disable, blank-row save rejection and ordinary native note save. Unsaved inline drafts block template editing to avoid accidental loss on native field rebuild. Full CI/device verification pending. Legacy dialog implementation is no longer reachable from note editor; obsolete source retained for now. Real IME behavior and rotation recovery need device tests. No scheduler, normalization or signing changes. Version alpha.7 / 422504007 to deliver signed development candidate.
 
+## Alpha.7 lint correction
+
+- Run 47654103562 passed Kotlin formatting, full application/API unit tests (including inline editor regressions) and conflict scan. Android lint failed on one obsolete unused string, noesis_answers_menu, left after removing the overflow action. Removed only that resource; no lint suppression or behavior/test/version changes. APK assembly, signing and publication did not run. Replacement full validation pending.
+
 ## Next milestone
 
 Complete alpha.7 signed development delivery and phone acceptance, then implement explicit multi-answer CSV mapping/import. Live sync, external schema/bulk edits, orphan recovery, manual Windows/emulator audits, retry/rating, alternative-specific audio, JavaScript/media APIs and production hardening remain outstanding. Production signing is not provisioned.
