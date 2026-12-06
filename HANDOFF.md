@@ -364,6 +364,13 @@ Legacy references include `chatgpt/typed-retry-andors-provider`, `checkpoint/typ
 
 - Run 47619770901 stopped at Kotlin main-source formatting (six diagnostics, 48-second Gradle failure). Release planning, dependency/cache setup and conflict scan succeeded. Regression tests did not run. Fixed the chained-call layout and FeedbackDistance constructor formatting without changing evaluation behavior. Focused replacement validation pending; no version bump or APK.
 
+## Alpha.5 release preparation — 2026-12-06
+
+- Focused Noesis CI run [47621939312](https://github.com/kd40000-dot/Noesis/actions/runs/47621939312) on 30e6641 passed release/manifest tool tests, Kotlin formatting, focused native regressions and conflict scan. Full tests, APK assembly, signing and publication were intentionally skipped for the existing version.
+- Owner approved preparing alpha.5. Incremented versionName to 0.1.0-alpha.5 and base versionCode to 22504005 (uniform release code 422504005), above the verified published alpha.4 code 422504004. Existing application identity, permanent development key, signing environment and CI policy unchanged. No feature or scheduler changes in this commit.
+- New development version triggers full Linux validation, one universal build, exact artifact verification, permanent signing and guarded prerelease publication. Full latest validation and first end-to-end signing under consolidated CI are pending; do not distribute unsigned artifacts.
+- After signed release verification, owner should upgrade Noesis Dev without uninstalling, use a disposable collection and standard typed-answer note, exercise first-use schema consent, add/save/reopen alternatives, test primary and alternatives in review and preview, disable/re-enable, verify incomplete/wrong responses and character-level colors, check deck normalization and ordinary cards. Confirm restart persistence and absence of unexpected scheduler changes. Avoid live sync/schema edits in real collections until conflict/recovery behavior is validated.
+
 ## Next milestone
 
-Validate both-channel Noesis CI, including updated sync intent tests and release manifest checks. Provision separate permanent signing identities securely, enable manual signed-candidate dispatch, verify development APK install/upgrade and collection isolation. Complete guarded publishing and versionCode checks before public release; then implement approved functional features. No custom answer/API features have been implemented yet.
+Complete alpha.5 signed development delivery and phone acceptance, then implement explicit multi-answer CSV mapping/import. Live sync, external schema/bulk edits, orphan recovery, manual Windows/emulator audits, retry/rating, alternative-specific audio, JavaScript/media APIs and production hardening remain outstanding. Production signing is not provisioned.
