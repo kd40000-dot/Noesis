@@ -377,6 +377,10 @@ Legacy references include `chatgpt/typed-retry-andors-provider`, `checkpoint/typ
 - Owner screenshots show overflow menu, typed field chooser, accepted-answer dialog and a crash feedback prompt. Exact crashing action and device stack trace not supplied. Inspected Material TextInputLayout implementation: it reuses EditText layout parameters for its internal frame and casts them to LinearLayout.LayoutParams. Our row creation supplied generic ViewGroup.LayoutParams. Corrected the parameter type for both dynamic and prefilled rows; this is a concrete crash risk, not yet a confirmed device diagnosis.
 - Added Robolectric NoteEditorTest dialog regressions for adding/removing a row and opening an existing alternative. Tests not yet run. Incremented to alpha.6 / 422504006 for signed hotfix delivery; no storage/evaluation/scheduler or key changes. If crash persists, obtain on-device AndroidRuntime stack trace before further changes.
 
+## Alpha.6 CI formatting correction
+
+- Run 47645495601 failed only the test-source Kotlin import ordering check in NoteEditorTest.kt; main-source formatting and conflict scan passed. Regression tests, assembly and signing did not run. Reordered the newly introduced import without changing assertions, application code or version. Replacement full validation pending.
+
 ## Next milestone
 
 Complete alpha.6 signed development delivery and phone acceptance, then implement explicit multi-answer CSV mapping/import. Live sync, external schema/bulk edits, orphan recovery, manual Windows/emulator audits, retry/rating, alternative-specific audio, JavaScript/media APIs and production hardening remain outstanding. Production signing is not provisioned.
