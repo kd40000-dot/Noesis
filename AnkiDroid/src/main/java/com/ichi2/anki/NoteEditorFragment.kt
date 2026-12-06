@@ -134,9 +134,8 @@ import com.ichi2.anki.multimedia.MultimediaResultContract
 import com.ichi2.anki.multimedia.MultimediaUtils.createImageFile
 import com.ichi2.anki.multimedia.MultimediaViewModel
 import com.ichi2.anki.multimediacard.impl.MultimediaEditableNote
-import com.ichi2.anki.noesis.AlternativeAnswerEditorDialog
-import com.ichi2.anki.noesis.AlternativeAnswerEditorDraft
 import com.ichi2.anki.noesis.AlternativeAnswerStorage
+import com.ichi2.anki.noesis.InlineAlternativeAnswers
 import com.ichi2.anki.noteeditor.CustomToolbarButton
 import com.ichi2.anki.noteeditor.FieldState
 import com.ichi2.anki.noteeditor.FieldState.FieldChangeType
@@ -231,6 +230,8 @@ class NoteEditorFragment :
     /** Whether any change are saved. E.g. multimedia, new card added, field changed and saved. */
     private var changed = false
     private var alternativeAnswerSession = UUID.randomUUID().toString()
+    private var inlineAnswers: InlineAlternativeAnswers? = null
+    private var restoredInlineAnswers: Bundle? = null
     private var isTagsEdited = false
     private var isFieldEdited = false
     private var addNoteJob = RunOnlyOnce(scope = lifecycleScope)
@@ -537,6 +538,7 @@ class NoteEditorFragment :
         super.onCreate(savedInstanceState)
         fieldState.setInstanceState(savedInstanceState)
         alternativeAnswerSession = savedInstanceState?.getString("noesisAnswerSession") ?: alternativeAnswerSession
+        restoredInlineAnswers = savedInstanceState?.getBundle("noesisInlineAnswers")
         val intent = requireActivity().intent
         if (savedInstanceState != null) {
             caller = fromValue(savedInstanceState.getInt(CALLER_KEY))
@@ -598,11 +600,6 @@ class NoteEditorFragment :
             closeCardEditorWithCheck()
         }
 
-        childFragmentManager.setFragmentResultListener(
-            AlternativeAnswerEditorDialog.REQUEST_KEY,
-            viewLifecycleOwner,
-        ) { _, result -> applyAlternativeAnswerResult(result) }
-
         // Register this fragment as a menu provider with the activity
         (requireActivity() as MenuHost).addMenuProvider(
             this,
@@ -619,6 +616,7 @@ class NoteEditorFragment :
     private fun addInstanceStateToBundle(savedInstanceState: Bundle) {
         Timber.i("Saving instance")
         savedInstanceState.putString("noesisAnswerSession", alternativeAnswerSession)
+        savedInstanceState.putBundle("noesisInlineAnswers", inlineAnswers?.saveState())
         savedInstanceState.putInt(CALLER_KEY, caller.value)
         savedInstanceState.putBoolean("addNote", addNote)
         savedInstanceState.putLong("did", deckId)
@@ -1175,6 +1173,8 @@ class NoteEditorFragment :
             return false
         }
 
+        if (inlineAnswers?.dirty == true) return true
+
         fun fieldsEdited(): Boolean {
             // Editing an existing note: Check to see if the fields are changed
             if (!addNote) {
@@ -1269,6 +1269,7 @@ class NoteEditorFragment :
     @NeedsTest("14664: 'first field must not be empty' no longer applies after saving the note")
     @KotlinCleanup("fix !! on oldNoteType/newNoteType")
     suspend fun saveNote() {
+        if (!stageInlineAnswers()) return
         if (selectedTags == null) {
             selectedTags = ArrayList(0)
         }
@@ -1385,7 +1386,7 @@ class NoteEditorFragment :
      * Used in edit mode when the user taps the note type spinner.
      */
     private fun launchChangeNoteTypeDialog() {
-        if (managedAnswerPayload().isNotEmpty()) {
+        if (managedAnswerPayload().isNotEmpty() || inlineAnswers?.dirty == true) {
             showSnackbar(R.string.noesis_answers_type_guard)
             return
         }
@@ -1412,8 +1413,6 @@ class NoteEditorFragment :
      * Configures the main toolbar with the appropriate menu items and their visibility based on the current state.
      */
     override fun onPrepareMenu(menu: Menu) {
-        menu.findItem(R.id.action_noesis_accepted_answers).isVisible =
-            editorNote?.notetype?.let(AlternativeAnswerStorage::supportsNotetype) == true
         menu.findItem(R.id.action_preview).isVisible = allowPreviewAction()
         if (addNote) {
             menu.findItem(R.id.action_copy_note).isVisible = false
@@ -1476,10 +1475,6 @@ class NoteEditorFragment :
     override fun onMenuItemSelected(item: MenuItem): Boolean {
         Timber.d("NoteEditor::onMenuItemSelected")
         when (item.itemId) {
-            R.id.action_noesis_accepted_answers -> {
-                openAlternativeAnswers()
-                return true
-            }
             R.id.action_preview -> {
                 Timber.i("NoteEditor:: Preview button pressed")
                 if (allowPreviewAction()) {
@@ -1544,7 +1539,7 @@ class NoteEditorFragment :
     private fun managedAnswerPayload(): String =
         managedAnswerFieldIndex()?.let { index -> editFields?.getOrNull(index)?.text?.toString() }.orEmpty()
 
-    private fun openAlternativeAnswers() {
+    private fun requestAlternativeAnswerStorage() {
         val note = editorNote ?: return
         if (!AlternativeAnswerStorage.supportsNotetype(note.notetype)) return
         if (!AlternativeAnswerStorage.isProvisioned(note.notetype)) {
@@ -1567,19 +1562,6 @@ class NoteEditorFragment :
                 }.show()
             return
         }
-        val fields = note.notetype.fieldsNames.filterNot { it == AlternativeAnswerStorage.FIELD_NAME }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.noesis_answers_select_field)
-            .setItems(fields.toTypedArray()) { _, position ->
-                try {
-                    val draft = AlternativeAnswerEditorDraft.open(note, fields[position], managedAnswerPayload())
-                    AlternativeAnswerEditorDialog
-                        .newInstance(draft, alternativeAnswerSession)
-                        .show(childFragmentManager, "noesisAcceptedAnswers")
-                } catch (_: Exception) {
-                    showSnackbar(R.string.noesis_answers_edit_error)
-                }
-            }.show()
     }
 
     private suspend fun provisionAlternativeAnswers(
@@ -1609,34 +1591,40 @@ class NoteEditorFragment :
             setNote(null, FieldChangeType.changeFieldCount(shouldReplaceNewlines()))
         }
         requireActivity().invalidateMenu()
-        openAlternativeAnswers()
+        inlineAnswers?.enableAfterProvision()
     }
 
-    private fun applyAlternativeAnswerResult(result: Bundle) {
+    private fun installInlineAnswers() {
+        inlineAnswers?.detach()
+        inlineAnswers = null
         val note = editorNote ?: return
-        val index = managedAnswerFieldIndex() ?: return
-        val payload = managedAnswerPayload()
-        try {
-            require(result.getString(AlternativeAnswerEditorDialog.KEY_SESSION) == alternativeAnswerSession)
-            require(result.getLong(AlternativeAnswerEditorDialog.KEY_NOTE_ID) == note.id)
-            require(result.getLong(AlternativeAnswerEditorDialog.KEY_NOTETYPE_ID) == note.noteTypeId)
-            require(result.getString(AlternativeAnswerEditorDialog.KEY_PAYLOAD) == payload)
-            val field = requireNotNull(result.getString(AlternativeAnswerEditorDialog.KEY_FIELD))
-            val draft = AlternativeAnswerEditorDraft.open(note, field, payload)
-            require(result.getStringArrayList(AlternativeAnswerEditorDialog.KEY_FIELDS) == draft.fieldSignature)
-            val replacement =
-                draft.apply(
-                    current = note,
-                    currentPayload = payload,
-                    enabled = result.getBoolean(AlternativeAnswerEditorDialog.KEY_ENABLED),
-                    rows = requireNotNull(result.getStringArrayList(AlternativeAnswerEditorDialog.KEY_ROWS)),
-                )
-            // Stage the opaque field in the ordinary editor. Save, discard, undo and
-            // Android field-state restoration remain owned by the native editor.
-            setFieldValueFromUi(index, replacement)
-        } catch (_: Exception) {
-            showSnackbar(R.string.noesis_answers_edit_error)
-        }
+        if (!AlternativeAnswerStorage.supportsNotetype(note.notetype)) return
+        val container = fieldsLayoutContainer ?: return
+        val anchors = (0 until container.childCount).map { container.getChildAt(it) }.filterIsInstance<FieldEditLine>()
+        inlineAnswers =
+            InlineAlternativeAnswers(
+                note,
+                container,
+                anchors,
+                restoredInlineAnswers,
+                ::requestAlternativeAnswerStorage,
+            ) { delegate?.onNoteTextChanged() }
+        restoredInlineAnswers = null
+    }
+
+    private fun stageInlineAnswers(): Boolean {
+        val draft = inlineAnswers ?: return true
+        if (!draft.dirty) return true
+        val index = managedAnswerFieldIndex() ?: return false
+        val replacement =
+            try {
+                draft.payload()
+            } catch (_: Exception) {
+                showSnackbar(R.string.noesis_answers_inline_invalid)
+                return false
+            }
+        if (replacement != managedAnswerPayload()) setFieldValueFromUi(index, replacement)
+        return true
     }
 
     private fun toggleCapitalize(value: Boolean) {
@@ -1676,7 +1664,7 @@ class NoteEditorFragment :
     }
 
     fun copyNote() {
-        if (managedAnswerPayload().isNotEmpty()) {
+        if (managedAnswerPayload().isNotEmpty() || inlineAnswers?.dirty == true) {
             showSnackbar(R.string.noesis_answers_copy_guard)
             return
         }
@@ -1691,6 +1679,7 @@ class NoteEditorFragment :
     @NeedsTest("cards with a cloze notetype but no cloze in fields are previewed as empty card")
     @NeedsTest("clozes that don't start at '1' are correctly displayed")
     suspend fun performPreview() {
+        if (!stageInlineAnswers()) return
         val fields = prepareNoteFields()
         val tags = selectedTags ?: mutableListOf()
 
@@ -1719,7 +1708,12 @@ class NoteEditorFragment :
 
         fun String?.toFieldText(): String = convertToHtmlNewline(this.toString(), convertNewlines)
 
-        return editFields?.mapTo(mutableListOf()) { it.fieldText.toFieldText() } ?: mutableListOf()
+        val values = editFields?.mapTo(mutableListOf()) { it.fieldText.toFieldText() } ?: mutableListOf()
+        val index = managedAnswerFieldIndex()
+        if (index != null && index in values.indices && inlineAnswers?.dirty == true) {
+            runCatching { inlineAnswers?.payload() }.getOrNull()?.let { values[index] = it }
+        }
+        return values
     }
 
     /**
@@ -1841,6 +1835,10 @@ class NoteEditorFragment :
     }
 
     private fun showCardTemplateEditor() {
+        if (inlineAnswers?.dirty == true) {
+            showSnackbar(R.string.noesis_answers_inline_save_first)
+            return
+        }
         val intent =
             CardTemplateEditor.getIntent(
                 requireContext(),
@@ -2012,6 +2010,7 @@ class NoteEditorFragment :
             editLineView.isVisible = i !in indicesToHide
             fieldsLayoutContainer!!.addView(editLineView)
         }
+        installInlineAnswers()
     }
 
     private fun getActionModeCallback(
@@ -2305,6 +2304,7 @@ class NoteEditorFragment :
             // then focusing the first field
             editFields!!.first().focusWithKeyboard {
                 editFields!!.forEach { it.setText("") }
+                installInlineAnswers()
                 updateFieldsFromStickyText()
                 if (addNote) {
                     addNoteFieldBaseline = editFields!!.map { it.text?.toString() ?: "" }
@@ -2689,7 +2689,7 @@ class NoteEditorFragment :
         }
 
         val nextManagedIndex = AlternativeAnswerStorage.managedFieldIndex(noteType)
-        if (managedAnswerPayload().isNotEmpty() ||
+        if (managedAnswerPayload().isNotEmpty() || inlineAnswers?.dirty == true ||
             (nextManagedIndex != null && !editFields?.getOrNull(nextManagedIndex)?.text.isNullOrEmpty())
         ) {
             setNoteTypePosition()

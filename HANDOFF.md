@@ -381,6 +381,12 @@ Legacy references include `chatgpt/typed-retry-andors-provider`, `checkpoint/typ
 
 - Run 47645495601 failed only the test-source Kotlin import ordering check in NoteEditorTest.kt; main-source formatting and conflict scan passed. Regression tests, assembly and signing did not run. Reordered the newly introduced import without changing assertions, application code or version. Replacement full validation pending.
 
+## Inline alternative-answer editor — 2026-12-06
+
+- Alpha.6 build 47645871350 passed full Linux validation, signing and publication. Owner reports keyboard did not open when entering an alternative and approved replacing overflow/dialog editing: toggle at top below type/deck, explicit field selection with no default on new notes, alternative rows and Add immediately below selected field, no repeated primary, native Save only.
+- Introduced InlineAlternativeAnswers with explicit selector, per-field drafts, global toggle, focus and explicit IME request, saved-instance-state draft, validation before native Save/preview, and ordinary hidden payload unchanged until staging. Preserves existing first-use schema consent and save-first guard; no collection format migration. Switching fields preserves rows and enabled entries; disabling deactivates all known entries while retaining values. Existing enabled fields reopen selecting first active field. Unsupported note types remain excluded. Removed overflow entry and updated native menu assertions.
+- Inline integration regressions cover field placement, independent lists, global disable, blank-row save rejection and ordinary native note save. Unsaved inline drafts block template editing to avoid accidental loss on native field rebuild. Full CI/device verification pending. Legacy dialog implementation is no longer reachable from note editor; obsolete source retained for now. Real IME behavior and rotation recovery need device tests. No scheduler, normalization or signing changes. Version alpha.7 / 422504007 to deliver signed development candidate.
+
 ## Next milestone
 
-Complete alpha.6 signed development delivery and phone acceptance, then implement explicit multi-answer CSV mapping/import. Live sync, external schema/bulk edits, orphan recovery, manual Windows/emulator audits, retry/rating, alternative-specific audio, JavaScript/media APIs and production hardening remain outstanding. Production signing is not provisioned.
+Complete alpha.7 signed development delivery and phone acceptance, then implement explicit multi-answer CSV mapping/import. Live sync, external schema/bulk edits, orphan recovery, manual Windows/emulator audits, retry/rating, alternative-specific audio, JavaScript/media APIs and production hardening remain outstanding. Production signing is not provisioned.

@@ -14,20 +14,20 @@ import android.os.Parcelable
 import android.util.SparseArray
 import android.view.View
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
-import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import anki.config.ConfigKey
 import anki.notetypes.StockNotetype
 import anki.notetypes.notetypeId
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.ichi2.anki.NoteEditorTest.FromScreen.DECK_LIST
 import com.ichi2.anki.NoteEditorTest.FromScreen.REVIEWER
 import com.ichi2.anki.api.AddContentApi.Companion.DEFAULT_DECK_ID
@@ -43,7 +43,8 @@ import com.ichi2.anki.libanki.Note
 import com.ichi2.anki.libanki.NotetypeJson
 import com.ichi2.anki.libanki.testutils.AnkiTest
 import com.ichi2.anki.model.SelectableDeck
-import com.ichi2.anki.noesis.AlternativeAnswerEditorDialog
+import com.ichi2.anki.noesis.AlternativeAnswerEditorDraft
+import com.ichi2.anki.noesis.AlternativeAnswerStorage
 import com.ichi2.anki.noteeditor.getNoteEditorFragment
 import com.ichi2.anki.noteeditor.openNoteEditorWithArgs
 import com.ichi2.testutils.getString
@@ -68,40 +69,76 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 class NoteEditorTest : RobolectricTest() {
     @Test
-    fun `accepted answer dialog can add and remove a row`() {
+    fun `inline alternatives follow the selected field and preserve other rows`() {
+        val model = AlternativeAnswerStorage.prepareNotetype(col, col.notetypes.byName("Basic")!!)
+        col.modSchema(check = false)
+        col.notetypes.updateDict(model)
         val editor = getNoteEditorAdding(NoteType.BASIC).build()
-        val dialog =
-            AlternativeAnswerEditorDialog().apply {
-                arguments =
-                    Bundle().apply {
-                        putString(AlternativeAnswerEditorDialog.KEY_FIELD, "Back")
-                    }
-            }
-        dialog.showNow(editor.childFragmentManager, "acceptedAnswersTest")
-
-        onView(withText(R.string.noesis_answers_add)).inRoot(isDialog()).perform(click())
-        onView(withText(R.string.noesis_answers_remove)).inRoot(isDialog()).check(matches(isDisplayed()))
-        onView(withText(R.string.noesis_answers_remove)).inRoot(isDialog()).perform(click())
-        dialog.dismissNow()
+        val root = editor.requireView()
+        val toggle = root.findViewById<MaterialSwitch>(R.id.noesis_inline_answers_toggle)
+        assertFalse(toggle.isChecked)
+        toggle.isChecked = true
+        val selector = root.findViewById<Spinner>(R.id.noesis_inline_answers_field)
+        assertEquals(0, selector.selectedItemPosition)
+        selector.setSelection(1)
+        advanceRobolectricLooper()
+        val frontAdd = root.findViewById<View>(R.id.noesis_inline_answers_add)
+        val frontSection = frontAdd.parent as LinearLayout
+        val container = frontSection.parent as LinearLayout
+        assertTrue(container.indexOfChild(frontSection) > 0)
+        assertTrue(container.getChildAt(container.indexOfChild(frontSection) - 1) is FieldEditLine)
+        assertEquals("Front", (container.getChildAt(container.indexOfChild(frontSection) - 1) as FieldEditLine).name)
+        frontAdd.performClick()
+        val frontRow = frontSection.getChildAt(0) as LinearLayout
+        (frontRow.getChildAt(0) as EditText).setText("Front alternative")
+        selector.setSelection(2)
+        advanceRobolectricLooper()
+        val backAdd = root.findViewById<View>(R.id.noesis_inline_answers_add)
+        val backSection = backAdd.parent as LinearLayout
+        assertEquals("Back", (container.getChildAt(container.indexOfChild(backSection) - 1) as FieldEditLine).name)
+        backAdd.performClick()
+        (backSection.getChildAt(0) as LinearLayout).let { (it.getChildAt(0) as EditText).setText("Back alternative") }
+        val note = Note.fromNotetypeId(col, model.id)
+        val payload = editor.prepareNoteFields().last()
+        assertEquals(listOf("Front alternative"), AlternativeAnswerEditorDraft.open(note, "Front", payload).initial?.alternatives)
+        assertEquals(listOf("Back alternative"), AlternativeAnswerEditorDraft.open(note, "Back", payload).initial?.alternatives)
+        assertTrue(editor.hasUnsavedChanges())
+        root.findViewById<MaterialSwitch>(R.id.noesis_inline_answers_toggle).isChecked = false
+        val disabled = editor.prepareNoteFields().last()
+        assertEquals(false, AlternativeAnswerEditorDraft.open(note, "Front", disabled).initial?.enabled)
+        assertEquals(listOf("Back alternative"), AlternativeAnswerEditorDraft.open(note, "Back", disabled).initial?.alternatives)
     }
 
     @Test
-    fun `accepted answer dialog displays saved alternative`() {
-        val editor = getNoteEditorAdding(NoteType.BASIC).build()
-        val dialog =
-            AlternativeAnswerEditorDialog().apply {
-                arguments =
-                    Bundle().apply {
-                        putString(AlternativeAnswerEditorDialog.KEY_FIELD, "Back")
-                        putBoolean(AlternativeAnswerEditorDialog.KEY_ENABLED, true)
-                        putStringArrayList(AlternativeAnswerEditorDialog.KEY_ROWS, arrayListOf("Existing alternative"))
-                    }
-            }
-        dialog.showNow(editor.childFragmentManager, "acceptedAnswersTest")
-
-        onView(withText("Existing alternative")).inRoot(isDialog()).check(matches(isDisplayed()))
-        dialog.dismissNow()
-    }
+    fun `inline alternative answers save through ordinary note save`() =
+        runTest {
+            val model = AlternativeAnswerStorage.prepareNotetype(col, col.notetypes.byName("Basic")!!)
+            col.modSchema(check = false)
+            col.notetypes.updateDict(model)
+            val editor =
+                getNoteEditorAdding(NoteType.BASIC)
+                    .withFirstField("Question")
+                    .withSecondField("Primary")
+                    .build()
+            val root = editor.requireView()
+            root.findViewById<MaterialSwitch>(R.id.noesis_inline_answers_toggle).isChecked = true
+            root.findViewById<Spinner>(R.id.noesis_inline_answers_field).setSelection(2)
+            advanceRobolectricLooper()
+            val add = root.findViewById<View>(R.id.noesis_inline_answers_add)
+            val section = add.parent as LinearLayout
+            add.performClick()
+            // An empty row is a draft, not an accepted answer or a savable note.
+            editor.saveNote()
+            assertTrue(col.findNotes("").isEmpty())
+            val row = section.getChildAt(0) as LinearLayout
+            (row.getChildAt(0) as EditText).setText("Alternative")
+            editor.saveNote()
+            advanceRobolectricLooper()
+            val saved = col.getNote(col.findNotes("").single())
+            assertEquals("Primary", saved.getItem("Back"))
+            assertEquals(listOf("Alternative"), AlternativeAnswerStorage.read(saved, "Back")?.alternatives)
+            assertEquals(true, AlternativeAnswerStorage.read(saved, "Back")?.enabled)
+        }
 
     @Test
     @Config(qualifiers = "en")

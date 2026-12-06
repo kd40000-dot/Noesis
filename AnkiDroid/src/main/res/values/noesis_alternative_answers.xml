@@ -19,4 +19,9 @@
     <string name="noesis_answers_edit_error">Alternative answers could not be edited safely. Stored data was not changed.</string>
     <string name="noesis_answers_type_guard">Changing note types with alternative-answer data is not supported yet. Remove alternatives explicitly or keep this note type.</string>
     <string name="noesis_answers_copy_guard">Copying notes with alternative answers is not supported yet.</string>
+    <string name="noesis_answers_inline_invalid">Select a field and add at least one answer, or disable alternatives. Fill in or remove blank rows before saving.</string>
+    <string name="noesis_answers_inline_save_first">Save or discard changes to alternative answers before editing card templates.</string>
+    <item name="noesis_inline_answers_toggle" type="id"/>
+    <item name="noesis_inline_answers_field" type="id"/>
+    <item name="noesis_inline_answers_add" type="id"/>
 </resources>
