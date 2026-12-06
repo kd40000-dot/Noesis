@@ -27,26 +27,10 @@ internal fun compareTypedAnswer(
 ): String {
     if (normalizer == null || provided.isEmpty()) return nativeCompare(expected, provided, combining)
 
-    val reveal = nativeCompare(expected, "", combining)
-    val prefix = "<code id=typeans>"
-    val suffix = "</code>"
-    if (!reveal.startsWith(prefix) || !reveal.endsWith(suffix)) {
-        // Fail closed on a changed backend contract: do not mark a custom match correct.
-        return incorrectHtml(provided, expected)
-    }
-    val encoded = reveal.removePrefix(prefix).removeSuffix(suffix)
-    if ('<' in encoded || '>' in encoded) return incorrectHtml(provided, expected)
-    val expectedText = Parser.unescapeEntities(encoded, false)
+    val expectedText = cleanedPrimaryAnswer(expected, combining, nativeCompare) ?: return incorrectHtml(provided, expected)
     val result = normalizer.compare(expectedText, provided, combining)
 
-    if (result.correct) {
-        val expectedHtml = good(expectedText)
-        return if (provided == expectedText) {
-            "$prefix$expectedHtml$suffix"
-        } else {
-            "$prefix${good(provided)}$ARROW$expectedHtml$suffix"
-        }
-    }
+    if (result.correct) return correctHtml(provided, expectedText)
 
     // Prefer the exact upstream diff if no normalization changed either side.
     if (result.expected == expectedText && result.provided == provided) {
@@ -57,7 +41,7 @@ internal fun compareTypedAnswer(
     val projectedExpected = normalizer.project(expectedText, result.expected, combining)
     if (projectedProvided != null && projectedExpected != null) {
         val mismatch = projectedMismatch(projectedProvided, projectedExpected, ::escape)
-        if (mismatch != null) return "$prefix${mismatch.provided}$ARROW${mismatch.expected}$suffix"
+        if (mismatch != null) return "$PREFIX${mismatch.provided}$ARROW${mismatch.expected}$SUFFIX"
     }
 
     // Rare context-sensitive transformations or very large inputs may not admit a safe
@@ -67,6 +51,57 @@ internal fun compareTypedAnswer(
     return incorrectHtml(provided, expectedText)
 }
 
+/** The primary field is HTML; alternative rows are literal text and never use this cleaner. */
+internal fun cleanedPrimaryAnswer(
+    expected: String,
+    combining: Boolean,
+    nativeCompare: (String, String, Boolean) -> String,
+): String? {
+    val reveal = nativeCompare(expected, "", combining)
+    if (!reveal.startsWith(PREFIX) || !reveal.endsWith(SUFFIX)) return null
+    val encoded = reveal.removePrefix(PREFIX).removeSuffix(SUFFIX)
+    if ('<' in encoded || '>' in encoded) return null
+    return Parser.unescapeEntities(encoded, false)
+}
+
+internal fun isCorrectComparison(html: String): Boolean =
+    html.startsWith(PREFIX) &&
+        html.endsWith(SUFFIX) &&
+        "<span class=typeGood>" in html &&
+        "<span class=typeBad>" !in html &&
+        "<span class=typeMissed>" !in html
+
+internal fun renderLiteralComparison(
+    expected: String,
+    provided: String,
+    combining: Boolean,
+    normalizer: AnswerNormalizer,
+    result: NormalizedAnswerComparison,
+): String {
+    if (result.correct) return correctHtml(provided, expected)
+    val projectedProvided = normalizer.project(provided, result.provided, combining)
+    val projectedExpected = normalizer.project(expected, result.expected, combining)
+    if (projectedProvided != null && projectedExpected != null) {
+        val mismatch = projectedMismatch(projectedProvided, projectedExpected, ::escape)
+        if (mismatch != null) return "$PREFIX${mismatch.provided}$ARROW${mismatch.expected}$SUFFIX"
+    }
+    return incorrectHtml(provided, expected)
+}
+
+private fun correctHtml(
+    provided: String,
+    expected: String,
+): String {
+    val expectedHtml = good(expected)
+    return if (provided == expected) {
+        "$PREFIX$expectedHtml$SUFFIX"
+    } else {
+        "$PREFIX${good(provided)}$ARROW$expectedHtml$SUFFIX"
+    }
+}
+
+private const val PREFIX = "<code id=typeans>"
+private const val SUFFIX = "</code>"
 private const val ARROW = "<br><span id=typearrow>&darr;</span><br>"
 
 private fun good(text: String): String = "<span class=typeGood>${escape(text)}</span>"

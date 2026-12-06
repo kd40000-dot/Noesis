@@ -4,6 +4,8 @@ package com.ichi2.anki.previewer
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ichi2.anki.libanki.Card
+import com.ichi2.anki.noesis.AlternativeAnswerSet
+import com.ichi2.anki.noesis.AlternativeAnswerStorage
 import com.ichi2.anki.noesis.AnswerNormalizationRule
 import com.ichi2.anki.noesis.answerNormalizationSettings
 import com.ichi2.testutils.JvmTest
@@ -87,6 +89,36 @@ class TypeAnswerTest : JvmTest() {
             settings.setDeckOverride(AnswerNormalizationRule.ENABLED, card.currentDeckId(), false)
             val disabled = typed.answerFilter("Nguy hiểm-")
             assertTrue("class=typeBad" in disabled || "class=typeMissed" in disabled)
+        }
+
+    @Test
+    fun `new reviewer uses field alternatives and deck normalization`() =
+        runTest {
+            val note = addBasicWithTypingNote("dangerous", "primary")
+            val prepared = AlternativeAnswerStorage.prepareNotetype(col, note.notetype)
+            col.modSchema(check = false)
+            col.notetypes.updateDict(prepared)
+            val reloaded = col.getNote(note.id)
+            reloaded.update {
+                AlternativeAnswerStorage.write(this, "Back", AlternativeAnswerSet(true, listOf("alternate.")))
+                AlternativeAnswerStorage.write(this, "Front", AlternativeAnswerSet(true, listOf("unrelated")))
+            }
+            val card = col.getNote(note.id).firstCard()
+            val typed = TypeAnswer.createInstance(card)
+            assertFalse("class=typeBad" in typed.answerFilter("alternate."))
+            assertTrue("class=typeBad" in typed.answerFilter("unrelated"))
+            val settings = col.answerNormalizationSettings()
+            settings.setGlobal(AnswerNormalizationRule.ENABLED, true)
+            settings.setGlobal(AnswerNormalizationRule.IGNORE_CASE, true)
+            settings.setGlobal(AnswerNormalizationRule.IGNORE_PUNCTUATION, true)
+            assertFalse("class=typeBad" in typed.answerFilter("ALTERNATE"))
+            settings.setDeckOverride(AnswerNormalizationRule.ENABLED, card.currentDeckId(), false)
+            assertTrue("class=typeBad" in typed.answerFilter("ALTERNATE"))
+            col.getNote(note.id).update {
+                AlternativeAnswerStorage.write(this, "Back", AlternativeAnswerSet(false, listOf("alternate.")))
+            }
+            val disabled = TypeAnswer.createInstance(col.getNote(note.id).firstCard())
+            assertTrue("class=typeBad" in disabled.answerFilter("alternate."))
         }
 
     companion object {

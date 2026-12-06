@@ -10,7 +10,8 @@ import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.libanki.Field
 import com.ichi2.anki.noesis.answerNormalizer
-import com.ichi2.anki.noesis.compareTypedAnswer
+import com.ichi2.anki.noesis.compareAcceptedAnswers
+import com.ichi2.anki.noesis.enabledAlternatives
 import com.ichi2.anki.servicelayer.LanguageHintService
 import com.ichi2.anki.servicelayer.LanguageHintService.languageHint
 import org.intellij.lang.annotations.Language
@@ -39,6 +40,8 @@ class TypeAnswer private constructor(
     private val field: Field,
     private val deckId: DeckId,
     var expectedAnswer: String,
+    private val originalExpected: String,
+    private val alternatives: List<String>,
 ) {
     val font = field.font
     val fontSize = field.fontSize
@@ -52,7 +55,14 @@ class TypeAnswer private constructor(
     suspend fun answerFilter(typedAnswer: String = ""): String {
         val answerComparison =
             withCol {
-                compareTypedAnswer(expectedAnswer, typedAnswer, combining, answerNormalizer(deckId), this::compareAnswer)
+                compareAcceptedAnswers(
+                    expectedAnswer,
+                    alternatives.takeIf { expectedAnswer == originalExpected }.orEmpty(),
+                    typedAnswer,
+                    combining,
+                    answerNormalizer(deckId),
+                    this::compareAnswer,
+                )
             }
 
         @Language("HTML")
@@ -80,7 +90,16 @@ class TypeAnswer private constructor(
             val modifiers = TypeAnswerModifiers.parse(rawField)
             val fields = withCol { card.noteType(this).fields }
             val typeAnswerField = fields.firstOrNull { it.name == modifiers.fieldName } ?: return null
-            val expectedAnswer = getExpectedTypeInAnswer(card, isCloze = modifiers.cloze, fieldName = modifiers.fieldName)
+            val (expectedAnswer, alternatives) =
+                withCol {
+                    val note = card.note(this)
+                    val value = note.getItem(modifiers.fieldName)
+                    if (modifiers.cloze) {
+                        extractClozeForTyping(value, card.ord + 1) to emptyList()
+                    } else {
+                        value to note.enabledAlternatives(modifiers.fieldName)
+                    }
+                }
 
             return TypeAnswer(
                 text = text,
@@ -89,28 +108,9 @@ class TypeAnswer private constructor(
                 field = typeAnswerField,
                 deckId = card.currentDeckId(),
                 expectedAnswer = expectedAnswer,
+                originalExpected = expectedAnswer,
+                alternatives = alternatives,
             )
-        }
-
-        /**
-         * @param isCloze whether the placeholder was a `cloze:` type filter
-         * @param fieldName the name of the field in the card template
-         */
-        @NeedsTest("cloze type-in-answer are properly parsed")
-        private suspend fun getExpectedTypeInAnswer(
-            card: Card,
-            isCloze: Boolean,
-            fieldName: String,
-        ): String {
-            val expected = withCol { card.note(this@withCol).getItem(fieldName) }
-            return if (isCloze) {
-                val clozeIdx = card.ord + 1
-                withCol {
-                    extractClozeForTyping(expected, clozeIdx)
-                }
-            } else {
-                expected
-            }
         }
     }
 }

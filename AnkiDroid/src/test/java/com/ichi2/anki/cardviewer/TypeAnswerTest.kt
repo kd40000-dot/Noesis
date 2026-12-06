@@ -5,6 +5,8 @@ package com.ichi2.anki.cardviewer
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.cardviewer.TypeAnswer.Companion.contentForCloze
+import com.ichi2.anki.noesis.AlternativeAnswerSet
+import com.ichi2.anki.noesis.AlternativeAnswerStorage
 import com.ichi2.anki.noesis.AnswerNormalizationRule
 import com.ichi2.anki.noesis.answerNormalizationSettings
 import org.intellij.lang.annotations.Language
@@ -257,6 +259,25 @@ $!"""
         settings.setDeckOverride(AnswerNormalizationRule.ENABLED, card.currentDeckId(), false)
         typeAnswer.updateInfo(col, card, targetContext.resources)
         assertEquals(col.compareAnswer("nguy hiểm.", "Nguy hiểm-"), typeAnswer.filterAnswer("[[type:Back]]"))
+    }
+
+    @Test
+    fun `legacy reviewer reads alternatives and clears them for the next card`() {
+        val note = addBasicWithTypingNote("dangerous", "primary")
+        val prepared = AlternativeAnswerStorage.prepareNotetype(col, note.notetype)
+        col.modSchema(check = false)
+        col.notetypes.updateDict(prepared)
+        val reloaded = col.getNote(note.id)
+        reloaded.update {
+            AlternativeAnswerStorage.write(this, "Back", AlternativeAnswerSet(true, listOf("alternate")))
+        }
+        val typeAnswer = TypeAnswer(useInputTag = false, autoFocus = false)
+        typeAnswer.updateInfo(col, col.getNote(note.id).firstCard(), targetContext.resources)
+        typeAnswer.input = "alternate"
+        assertTrue(typeAnswer.filterAnswer("[[type:Back]]").contains("class=typeGood"))
+        val next = addBasicWithTypingNote("other", "different").firstCard()
+        typeAnswer.updateInfo(col, next, targetContext.resources)
+        assertTrue(typeAnswer.filterAnswer("[[type:Back]]").contains("class=typeBad"))
     }
 
     private fun typeAnsAnswerFilter(

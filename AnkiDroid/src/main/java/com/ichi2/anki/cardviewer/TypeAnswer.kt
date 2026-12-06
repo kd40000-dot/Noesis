@@ -11,7 +11,8 @@ import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.Collection
 import com.ichi2.anki.noesis.AnswerNormalizer
 import com.ichi2.anki.noesis.answerNormalizer
-import com.ichi2.anki.noesis.compareTypedAnswer
+import com.ichi2.anki.noesis.compareAcceptedAnswers
+import com.ichi2.anki.noesis.enabledAlternatives
 import com.ichi2.anki.servicelayer.LanguageHint
 import com.ichi2.anki.servicelayer.LanguageHintService.languageHint
 import org.intellij.lang.annotations.Language
@@ -34,6 +35,7 @@ class TypeAnswer(
         private set
 
     private var normalizer: AnswerNormalizer? = null
+    private var alternatives: List<String> = emptyList()
 
     var combining: Boolean = true
         private set
@@ -90,6 +92,7 @@ class TypeAnswer(
         noSuggest = false
         correct = null
         normalizer = null
+        alternatives = emptyList()
         val q = card.question(col)
         val m = PATTERN.matcher(q)
         if (!m.find()) {
@@ -104,7 +107,9 @@ class TypeAnswer(
         for (fld in card.noteType(col).fields) {
             val name = fld.name
             if (name == fldTag) {
-                correct = card.note(col).getItem(name)
+                val note = card.note(col)
+                correct = note.getItem(name)
+                if (clozeIdx == 0) alternatives = note.enabledAlternatives(name)
                 if (clozeIdx != 0) {
                     // narrow to cloze
                     correct = contentForCloze(correct!!, clozeIdx)
@@ -214,7 +219,15 @@ class TypeAnswer(
             @Language("HTML") html: String,
         ) = sb.append(html)
 
-        val comparisonText = compareTypedAnswer(correctAnswer, userAnswer, combining, normalizer, CollectionManager::compareAnswer)
+        val comparisonText =
+            compareAcceptedAnswers(
+                correctAnswer,
+                alternatives.takeIf { correctAnswer == correct }.orEmpty(),
+                userAnswer,
+                combining,
+                normalizer,
+                CollectionManager::compareAnswer,
+            )
         append(Matcher.quoteReplacement(comparisonText))
         return m.replaceAll(sb.toString())
     }
