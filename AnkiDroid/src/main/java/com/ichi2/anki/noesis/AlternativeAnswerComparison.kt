@@ -9,7 +9,11 @@ import timber.log.Timber
 /** Invalid stored metadata must not break reviewing or become a source of accepted answers. */
 internal fun Note.enabledAlternatives(fieldName: String): List<String> =
     try {
-        AlternativeAnswerStorage.read(this, fieldName)?.takeIf { it.enabled }?.alternatives.orEmpty()
+        AlternativeAnswerStorage
+            .read(this, fieldName)
+            ?.takeIf { it.enabled }
+            ?.alternatives
+            .orEmpty()
     } catch (_: IllegalArgumentException) {
         Timber.w("Invalid Noesis alternative-answer metadata; using primary answer")
         emptyList()
@@ -64,7 +68,9 @@ internal fun compareAcceptedAnswers(
 }
 
 /** Unicode-code-point Levenshtein distance with a total work budget per evaluation. */
-private class FeedbackDistance(provided: String) {
+private class FeedbackDistance(
+    provided: String,
+) {
     private val input = provided.toCodePoints()
     private var remaining = 1_000_000L
 
