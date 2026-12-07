@@ -404,6 +404,10 @@ Legacy references include `chatgpt/typed-retry-andors-provider`, `checkpoint/typ
 
 - Run 47679168797 passed release planning, dependency setup and conflict scan but failed test-source formatting on seven chained-call newline diagnostics in AlternativeCsvImportTest.kt. Corrected both chains without changing tests or application logic. Compilation and native regression testing did not run; replacement focused CI pending. No version bump or APK.
 
+## CSV foundation CI main-source formatting correction
+
+- Run 47690566356 passed release planning and conflict scan, but main-source formatting rejected the long column-overlap validation expression in AlternativeCsvImport.kt (seven diagnostics on one line). Split the require message into a multiline lambda; no behavior, test, validation-policy or version change. Compilation and native regression testing did not run. Replacement focused CI pending.
+
 ## Next milestone
 
 Validate the CSV foundation in focused CI, then integrate explicit opt-in controls into the native CSV importer, provision schema only with consent and add preview confirmation before native import. Live sync, external schema/bulk edits, orphan recovery, manual Windows/emulator audits, retry/rating, alternative-specific audio, JavaScript/media APIs and production hardening remain outstanding. Production signing is not provisioned.

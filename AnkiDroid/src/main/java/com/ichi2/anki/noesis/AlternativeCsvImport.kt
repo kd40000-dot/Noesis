@@ -73,7 +73,9 @@ internal object AlternativeCsvImport {
         require(alternativeColumns.isNotEmpty() && alternativeColumns.all { it > 0 })
         require(alternativeColumns.distinct().size == alternativeColumns.size)
         val occupiedColumns = fieldColumns.filter { it > 0 } + listOf(metadata.tagsColumn, metadata.deckColumn, metadata.guidColumn)
-        require(alternativeColumns.none { it in occupiedColumns }) { "Alternative columns must not map to ordinary fields, deck, tags or GUID" }
+        require(alternativeColumns.none { it in occupiedColumns }) {
+            "Alternative columns must not map to ordinary fields, deck, tags or GUID"
+        }
         val width = metadata.columnLabelsCount
         require(width in 1 until Int.MAX_VALUE)
         require((occupiedColumns + alternativeColumns).all { it in 0..width }) { "Select columns present in the source preview" }
