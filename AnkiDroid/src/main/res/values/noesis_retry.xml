@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="noesis_retry_title">Typed-answer retries</string>
+    <string name="noesis_retry_screen_key" translatable="false">noesis_retry_screen</string>
+    <string name="noesis_retry_summary">Optional retries repeat the same question without scheduling a review. Completing a retry records Again.</string>
+    <string name="noesis_retry_button">Retry</string>
+    <string name="noesis_retry_locked">Retry the same card. The completed review will record Again.</string>
+    <string name="noesis_retry_attempt">Attempt %1$d · Final rating: Again</string>
+    <string name="noesis_retry_enabled_key" translatable="false">noesis_retry_enabled</string>
+    <string name="noesis_retry_enabled">Enable retries</string>
+    <string name="noesis_retry_enabled_summary">Retry incorrect typed answers instead of immediately scheduling Again.</string>
+    <string name="noesis_retry_exempt_blank_key" translatable="false">noesis_retry_exempt_blank</string>
+    <string name="noesis_retry_exempt_blank">Exempt blank first exposure</string>
+    <string name="noesis_retry_exempt_blank_summary">Use ordinary grading for a blank answer on a card with no previous reviews.</string>
+    <string name="noesis_retry_manual_key" translatable="false">noesis_retry_manual</string>
+    <string name="noesis_retry_manual">Allow manual rating</string>
+    <string name="noesis_retry_manual_summary">Allow ratings other than Again after an incorrect first attempt.</string>
+    <string name="noesis_retry_require_correct_key" translatable="false">noesis_retry_require_correct</string>
+    <string name="noesis_retry_require_correct">Require correct answer</string>
+    <string name="noesis_retry_require_correct_summary">During retry, prevent advancing until the answer is correct.</string>
+    <string name="noesis_retry_clear_input_key" translatable="false">noesis_retry_clear_input</string>
+    <string name="noesis_retry_clear_input">Clear input on retry</string>
+    <string name="noesis_retry_clear_input_summary">Start the next attempt with an empty answer field.</string>
+    <string name="noesis_retry_counter_key" translatable="false">noesis_retry_counter</string>
+    <string name="noesis_retry_counter">Show attempt counter</string>
+    <string name="noesis_retry_counter_summary">Show the attempt number when the question repeats.</string>
+</resources>

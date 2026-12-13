@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/noesis_retry_title"
+    android:key="@string/noesis_retry_screen_key">
+    <SwitchPreferenceCompat
+        android:key="@string/noesis_retry_enabled_key"
+        android:title="@string/noesis_retry_enabled"
+        android:summary="@string/noesis_retry_enabled_summary"
+        android:persistent="false"
+        android:enabled="false" />
+    <SwitchPreferenceCompat
+        android:key="@string/noesis_retry_exempt_blank_key"
+        android:title="@string/noesis_retry_exempt_blank"
+        android:summary="@string/noesis_retry_exempt_blank_summary"
+        android:persistent="false"
+        android:enabled="false" />
+    <SwitchPreferenceCompat
+        android:key="@string/noesis_retry_manual_key"
+        android:title="@string/noesis_retry_manual"
+        android:summary="@string/noesis_retry_manual_summary"
+        android:persistent="false"
+        android:enabled="false" />
+    <SwitchPreferenceCompat
+        android:key="@string/noesis_retry_require_correct_key"
+        android:title="@string/noesis_retry_require_correct"
+        android:summary="@string/noesis_retry_require_correct_summary"
+        android:persistent="false"
+        android:enabled="false" />
+    <SwitchPreferenceCompat
+        android:key="@string/noesis_retry_clear_input_key"
+        android:title="@string/noesis_retry_clear_input"
+        android:summary="@string/noesis_retry_clear_input_summary"
+        android:persistent="false"
+        android:enabled="false" />
+    <SwitchPreferenceCompat
+        android:key="@string/noesis_retry_counter_key"
+        android:title="@string/noesis_retry_counter"
+        android:summary="@string/noesis_retry_counter_summary"
+        android:persistent="false"
+        android:enabled="false" />
+</PreferenceScreen>

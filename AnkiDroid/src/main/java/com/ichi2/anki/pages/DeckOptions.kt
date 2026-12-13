@@ -27,6 +27,7 @@ import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.libanki.updateDeckConfigsRaw
 import com.ichi2.anki.observability.undoableOp
 import com.ichi2.anki.preferences.AnswerNormalizationSettingsFragment
+import com.ichi2.anki.preferences.TypedRetrySettingsFragment
 import com.ichi2.anki.settings.Prefs
 import com.ichi2.anki.utils.openUrl
 import com.ichi2.anki.withProgress
@@ -163,6 +164,16 @@ class DeckOptions : PageFragment() {
                             requireContext(),
                             AnswerNormalizationSettingsFragment::class,
                             AnswerNormalizationSettingsFragment.argumentsForDeck(deckId),
+                        ),
+                    )
+                    true
+                }
+                menu.add(R.string.noesis_retry_title).setOnMenuItemClickListener {
+                    startActivity(
+                        SingleFragmentActivity.getIntent(
+                            requireContext(),
+                            TypedRetrySettingsFragment::class,
+                            TypedRetrySettingsFragment.argumentsForDeck(deckId),
                         ),
                     )
                     true
