@@ -333,9 +333,9 @@ class ReviewerFragment :
                 if (isHtmlTypeAnswerEnabled) {
                     val script = """document.getElementById("typeans").value;"""
                     webViewLayout.evaluateJavascript(script) { callback ->
-                        // the retuned string comes with surrounding `"`, so remove it once
-                        val typedAnswer = callback.removeSurrounding("\"")
-                        request.complete(typedAnswer)
+                        // WebView returns a JSON string, including escaped quotes and newlines.
+                        runCatching { kotlinx.serialization.json.Json.decodeFromString<String>(callback) }
+                            .onSuccess { request.complete(it) }
                     }
                 } else {
                     val typedAnswer = binding.typeAnswerEditText.text.toString()
@@ -403,6 +403,17 @@ class ReviewerFragment :
             .flowWithLifecycle(lifecycle)
             .collectIn(lifecycleScope) { times ->
                 binding.answerArea.setNextTimes(times)
+            }
+
+        viewModel.retryDecisionsFlow
+            .flowWithLifecycle(lifecycle)
+            .collectIn(lifecycleScope) { decisions -> binding.answerArea.setRetryDecisions(decisions) }
+        viewModel.retryNoticeFlow
+            .flowWithLifecycle(lifecycle)
+            .collectIn(lifecycleScope) { attempt ->
+                val message =
+                    if (attempt > 0) getString(R.string.noesis_retry_attempt, attempt) else getString(R.string.noesis_retry_locked)
+                showSnackbar(message, duration = 1500)
             }
 
         val insetsController = WindowInsetsControllerCompat(window, binding.rootLayout)

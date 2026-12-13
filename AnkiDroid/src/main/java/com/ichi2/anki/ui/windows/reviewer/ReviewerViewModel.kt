@@ -32,6 +32,11 @@ import com.ichi2.anki.libanki.NoteId
 import com.ichi2.anki.libanki.redoLabel
 import com.ichi2.anki.libanki.sched.CurrentQueueState
 import com.ichi2.anki.libanki.undoLabel
+import com.ichi2.anki.noesis.TypedAttemptResult
+import com.ichi2.anki.noesis.TypedRetryDecision
+import com.ichi2.anki.noesis.TypedRetryOptions
+import com.ichi2.anki.noesis.TypedRetryPolicy
+import com.ichi2.anki.noesis.typedRetryOptions
 import com.ichi2.anki.observability.ChangeManager
 import com.ichi2.anki.observability.undoableOp
 import com.ichi2.anki.pages.AnkiServer
@@ -115,6 +120,13 @@ class ReviewerViewModel(
     private val stateMutationKey = repository.generateStateMutationKey()
     private val stateMutationJs: Deferred<String> = asyncIO { repository.getCustomSchedulingJs() }
     private var typedAnswer = ""
+    private var retryOptions = TypedRetryOptions()
+    private var retryAttempts = 0
+    private var retryResult = TypedAttemptResult.NOT_TYPED
+    private var typedInputAvailable = false
+    private var retainedRetryInput = ""
+    internal val retryDecisionsFlow = MutableStateFlow<Map<Rating, TypedRetryDecision>>(emptyMap())
+    internal val retryNoticeFlow = MutableSharedFlow<Int>()
 
     private val autoAdvance = AutoAdvance(viewModelScope, this, currentCard)
     private val isHtmlTypeAnswerEnabled = repository.isHtmlTypeAnswerEnabled
@@ -166,6 +178,8 @@ class ReviewerViewModel(
                 // TODO handle "Don't keep activities"
                 if (showingAnswer.value) {
                     showAnswer()
+                    updateRetryDecisions()
+                    updateNextTimes()
                     // on configuration change: mutationSignal & queueState are retained
                     // on process death: a new queueState/mutationSignal exist. Call
                     // `runStateMutationHook` to ensure mutationSignal completes.
@@ -217,12 +231,14 @@ class ReviewerViewModel(
         } else {
             typedAnswerResult.complete("")
         }
-        typedAnswer = withTimeoutOrNull(1000L) {
-            typedAnswerResult.await()
-        } ?: ""
+        val captured = withTimeoutOrNull(1000L) { typedAnswerResult.await() }
+        typedAnswer = captured.orEmpty()
+        typedInputAvailable = captured != null
+        retryResult = if (typeAnswerFlow.value != null) TypedAttemptResult.UNKNOWN else TypedAttemptResult.NOT_TYPED
 
-        updateNextTimes()
         showAnswer()
+        updateRetryDecisions()
+        updateNextTimes()
         loadAndPlayMedia(CardSide.ANSWER)
         if (!autoAdvance.shouldWaitForAudio()) {
             autoAdvance.onShowAnswer()
@@ -466,11 +482,14 @@ class ReviewerViewModel(
         Timber.v("ReviewerViewModel::showQuestion")
         // 'Show answer' may be pressed while the question loads: reset before, not after.
         // If it was pressed earlier, it is already waiting on the pending signal: keep it.
-        if (mutationSignal.isCompleted) {
+        if (retryAttempts == 0 && mutationSignal.isCompleted) {
             mutationSignal = CompletableDeferred()
         }
+        retryResult = TypedAttemptResult.NOT_TYPED
+        typedInputAvailable = false
+        retryDecisionsFlow.emit(emptyMap())
         super.showQuestion()
-        runStateMutationHook()
+        if (retryAttempts == 0) runStateMutationHook()
         updateMarkIcon()
         updateFlagIcon()
         if (!autoAdvance.shouldWaitForAudio()) {
@@ -527,17 +546,34 @@ class ReviewerViewModel(
         mutationSignal.await()
         val state = queueState.await() ?: return
         val card = currentCard.await()
+        if (retryOptions.enabled && !showingAnswer.value && (typeAnswerFlow.value != null || retryAttempts > 0)) return
+        val decision = TypedRetryPolicy.decide(retryOptions, retryAttempts > 0, retryResult, card.reps == 0, rating)
+        val effectiveRating =
+            when (decision) {
+                TypedRetryDecision.Blocked -> return
+                TypedRetryDecision.Retry -> {
+                    retryAttempts++
+                    retainedRetryInput = if (retryOptions.clearInput) "" else typedAnswer
+                    cardMediaPlayer.stop()
+                    if (retryOptions.clearInput) onCardUpdatedFlow.emit(Unit)
+                    showQuestion()
+                    loadAndPlayMedia(CardSide.QUESTION)
+                    retryNoticeFlow.emit(if (retryOptions.showAttemptCounter) retryAttempts + 1 else 0)
+                    return
+                }
+                is TypedRetryDecision.Commit -> decision.rating
+            }
         val answer =
             withCol {
                 sched.answerCard(
                     card = card,
                     states = state.states,
-                    rating,
+                    effectiveRating,
                 )
             }
 
         undoableOp(handler = this) { sched.answerCard(answer) }
-        answerFeedbackFlow.emit(rating)
+        answerFeedbackFlow.emit(effectiveRating)
         savedStateHandle[KEY_PREVIOUS_CARD_ID] = card.id
 
         val wasLeech = withCol { sched.stateIsLeech(answer.newState) }
@@ -599,6 +635,10 @@ class ReviewerViewModel(
 
         val card = state.topCard
         currentCard = CompletableDeferred(card)
+        retryAttempts = 0
+        retainedRetryInput = ""
+        typedAnswer = ""
+        retryOptions = withCol { typedRetryOptions(card.currentDeckId()) }
         setupAnswerTimer(card)
         autoAdvance.onCardChange(card)
         onCardUpdatedFlow.emit(Unit) // must be before showQuestion()
@@ -614,7 +654,9 @@ class ReviewerViewModel(
         val typeAnswer = TypeAnswer.getInstance(currentCard.await(), text)
         return if (showingAnswer.value) {
             typeAnswerFlow.emit(null)
-            typeAnswer?.answerFilter(typedAnswer) ?: text
+            val rendered = typeAnswer?.answerFilter(typedAnswer) ?: text
+            if (typeAnswer != null && typedInputAvailable) retryResult = typeAnswer.attemptResult
+            rendered
         } else {
             typeAnswerFlow.emit(typeAnswer)
             if (isHtmlTypeAnswerEnabled) {
@@ -636,6 +678,7 @@ class ReviewerViewModel(
             """
             <center>
             <input type="text" id="typeans" onkeydown="ankidroid.onTypeAnswerKeyDown(event);" 
+               value="${android.text.TextUtils.htmlEncode(retainedRetryInput)}"
                style="font-family: '${typeAnswer.font}'; font-size: ${typeAnswer.fontSize}px;">
             </center>
             """.trimIndent()
@@ -648,13 +691,30 @@ class ReviewerViewModel(
         redoLabelFlow.emit(withCol { redoLabel() })
     }
 
+    private suspend fun updateRetryDecisions() {
+        val card = currentCard.await()
+        val decisions =
+            listOf(Rating.AGAIN, Rating.HARD, Rating.GOOD, Rating.EASY).associateWith { rating ->
+                TypedRetryPolicy.decide(retryOptions, retryAttempts > 0, retryResult, card.reps == 0, rating)
+            }
+        retryDecisionsFlow.emit(decisions)
+    }
+
     private suspend fun updateNextTimes() {
         Timber.v("ReviewerViewModel::updateNextTimes")
         if (!shouldShowNextTimes.await()) return
         val state = queueState.await() ?: return
 
         val nextTimes = AnswerButtonsNextTime.from(state)
-        answerButtonsNextTimeFlow.emit(nextTimes)
+        fun label(rating: Rating): String =
+            when (val decision = retryDecisionsFlow.value[rating]) {
+                TypedRetryDecision.Retry, TypedRetryDecision.Blocked -> ""
+                is TypedRetryDecision.Commit -> nextTimes.forRating(decision.rating)
+                null -> nextTimes.forRating(rating)
+            }
+        answerButtonsNextTimeFlow.emit(
+            AnswerButtonsNextTime(label(Rating.AGAIN), label(Rating.HARD), label(Rating.GOOD), label(Rating.EASY)),
+        )
     }
 
     private suspend fun editNoteTags() {
@@ -819,6 +879,10 @@ class ReviewerViewModel(
             when {
                 changes.studyQueues -> updateCurrentCard()
                 changes.noteText -> {
+                    if (retryAttempts > 0 || (retryOptions.enabled && retryResult != TypedAttemptResult.NOT_TYPED)) {
+                        updateCurrentCard()
+                        return@launchCatchingIO
+                    }
                     val card = currentCard.await()
                     withCol { card.load(this) }
                     cardMediaPlayer.loadCardAvTags(card)

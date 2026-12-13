@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import androidx.core.view.updateLayoutParams
 import anki.scheduler.CardAnswer.Rating
 import com.ichi2.anki.databinding.ViewAnswerAreaBinding
+import com.ichi2.anki.noesis.TypedRetryDecision
 
 class AnswerAreaView : FrameLayout {
     constructor(context: Context) : this(context, null)
@@ -33,6 +34,13 @@ class AnswerAreaView : FrameLayout {
         binding.hardButton.setNextTime(times?.hard)
         binding.goodButton.setNextTime(times?.good)
         binding.easyButton.setNextTime(times?.easy)
+    }
+
+    internal fun setRetryDecisions(decisions: Map<Rating, TypedRetryDecision>) {
+        binding.againButton.isEnabled = decisions[Rating.AGAIN] != TypedRetryDecision.Blocked
+        binding.hardButton.isEnabled = decisions[Rating.HARD] != TypedRetryDecision.Blocked
+        binding.goodButton.isEnabled = decisions[Rating.GOOD] != TypedRetryDecision.Blocked
+        binding.easyButton.isEnabled = decisions[Rating.EASY] != TypedRetryDecision.Blocked
     }
 
     fun setRelativeHeight(buttonsHeightPercentage: Int) {
