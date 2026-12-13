@@ -104,6 +104,11 @@ import com.ichi2.anki.multimedia.audio.AudioRecordingController.Companion.isReco
 import com.ichi2.anki.multimedia.audio.AudioRecordingController.Companion.setEditorStatus
 import com.ichi2.anki.multimedia.audio.AudioRecordingController.Companion.tempAudioPath
 import com.ichi2.anki.multimedia.audio.AudioRecordingController.RecordingState
+import com.ichi2.anki.noesis.TypedAttemptResult
+import com.ichi2.anki.noesis.TypedRetryDecision
+import com.ichi2.anki.noesis.TypedRetryOptions
+import com.ichi2.anki.noesis.TypedRetryPolicy
+import com.ichi2.anki.noesis.typedRetryOptions
 import com.ichi2.anki.observability.undoableOp
 import com.ichi2.anki.pages.PostRequestUri
 import com.ichi2.anki.pages.toIntent
@@ -164,6 +169,9 @@ open class Reviewer :
     ReviewerUi,
     BindingProcessor<ReviewerBinding, ViewerCommand> {
     private var queueState: CurrentQueueState? = null
+    private var retryOptions = TypedRetryOptions()
+    private var retryAttempts = 0
+    private var retainedRetryInput = ""
     private val customSchedulingKey = TimeManager.time.intTimeMS().toString()
     private var hasDrawerSwipeConflicts = false
     private var showWhiteboard = true
@@ -1025,6 +1033,9 @@ open class Reviewer :
 
     override fun updateForNewCard() {
         super.updateForNewCard()
+        if (retryAttempts > 0 && !retryOptions.clearInput) {
+            answerField?.setText(retainedRetryInput)
+        }
         if (prefWhiteboard && whiteboard != null) {
             whiteboard!!.clear()
         }
@@ -1453,15 +1464,29 @@ open class Reviewer :
         easeButton4!!.setVisibility(View.VISIBLE)
         easeButton3!!.requestFocus()
 
+        val card = currentCard
+        val result = typeAnswer?.attemptResult ?: TypedAttemptResult.NOT_TYPED
+        val ratings = listOf(Rating.AGAIN, Rating.HARD, Rating.GOOD, Rating.EASY)
+        val decisions =
+            ratings.map { rating ->
+                TypedRetryPolicy.decide(retryOptions, retryAttempts > 0, result, card?.reps == 0, rating)
+            }
+        val buttons = listOf(easeButton1!!, easeButton2!!, easeButton3!!, easeButton4!!)
+        buttons.zip(decisions).forEach { (button, decision) -> button.setRatingEnabled(decision != TypedRetryDecision.Blocked) }
+
         // Show next review time
         if (shouldShowNextReviewTime()) {
             val state = queueState!!
             launchCatchingTask {
                 val labels = withCol { sched.describeNextStates(state.states) }
-                easeButton1!!.nextTime = labels[0]
-                easeButton2!!.nextTime = labels[1]
-                easeButton3!!.nextTime = labels[2]
-                easeButton4!!.nextTime = labels[3]
+                buttons.zip(decisions).forEach { (button, decision) ->
+                    button.nextTime =
+                        when (decision) {
+                            TypedRetryDecision.Retry -> getString(R.string.noesis_retry_button)
+                            TypedRetryDecision.Blocked -> ""
+                            is TypedRetryDecision.Commit -> labels[ratings.indexOf(decision.rating)]
+                        }
+                }
             }
         }
     }
@@ -1554,7 +1579,7 @@ open class Reviewer :
         super.onPageFinished(view)
         onFlagChanged()
         onMarkChanged()
-        if (!displayAnswer) {
+        if (!displayAnswer && retryAttempts == 0) {
             runStateMutationHook()
         }
     }
@@ -1569,6 +1594,36 @@ open class Reviewer :
 
         currentCard = state?.topCard
         queueState = state
+        retryAttempts = 0
+        retainedRetryInput = ""
+        retryOptions = state?.let { withCol { typedRetryOptions(it.topCard.currentDeckId()) } } ?: TypedRetryOptions()
+    }
+
+    override suspend fun resolveReviewRating(rating: Rating): Rating? {
+        if (!retryOptions.enabled && retryAttempts == 0) return rating
+        val card = currentCard ?: return null
+        if (!isDisplayingAnswer) return null
+        val result = typeAnswer?.attemptResult ?: TypedAttemptResult.NOT_TYPED
+        return when (val decision = TypedRetryPolicy.decide(retryOptions, retryAttempts > 0, result, card.reps == 0, rating)) {
+            is TypedRetryDecision.Commit -> decision.rating
+            TypedRetryDecision.Blocked -> null
+            TypedRetryDecision.Retry -> {
+                retainedRetryInput = if (retryOptions.clearInput) "" else typeAnswer?.input.orEmpty()
+                retryAttempts++
+                stopCardMediaPlayer()
+                unblockControls()
+                displayCardQuestion()
+                showSnackbar(
+                    if (retryOptions.showAttemptCounter) {
+                        getString(R.string.noesis_retry_attempt, retryAttempts + 1)
+                    } else {
+                        getString(R.string.noesis_retry_locked)
+                    },
+                    Snackbar.LENGTH_SHORT,
+                )
+                null
+            }
+        }
     }
 
     /**
@@ -1632,11 +1687,13 @@ open class Reviewer :
     }
 
     override fun displayCardQuestion() {
-        statesMutated = false
+        if (retryAttempts == 0) statesMutated = false
+        typeAnswer?.retryQuestionInput = retainedRetryInput
         // show timer, if activated in the deck's preferences
         answerTimer.setupForCard(getColUnsafe, currentCard!!)
         delayedHide(100)
         super.displayCardQuestion()
+        if (retryAttempts > 0 && !retryOptions.clearInput) typeAnswer?.input = retainedRetryInput
     }
 
     @VisibleForTesting
@@ -1867,6 +1924,9 @@ open class Reviewer :
 
     override fun onCardEdited(card: Card) {
         super.onCardEdited(card)
+        retryAttempts = 0
+        retainedRetryInput = ""
+        typeAnswer?.retryQuestionInput = ""
         if (prefWhiteboard && whiteboard != null) {
             whiteboard!!.clear()
         }

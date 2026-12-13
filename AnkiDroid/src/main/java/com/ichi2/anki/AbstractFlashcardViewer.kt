@@ -874,15 +874,19 @@ abstract class AbstractFlashcardViewer :
                     // workaround for a broken ReviewerKeyboardInputTest
                     return@launchCatchingTask
                 }
+                val effectiveRating = resolveReviewRating(rating) ?: return@launchCatchingTask
                 // Temporarily sets the answer indicator dots appearing below the toolbar
-                previousAnswerIndicator?.displayAnswerIndicator(rating)
+                previousAnswerIndicator?.displayAnswerIndicator(effectiveRating)
                 stopCardMediaPlayer()
-                currentEase = rating
+                currentEase = effectiveRating
 
-                answerCardInner(rating)
+                answerCardInner(effectiveRating)
                 updateCardAndRedraw()
             }
         }
+
+    /** Resolve or consume a rating before any scheduler/feedback operation. */
+    protected open suspend fun resolveReviewRating(rating: Rating): Rating? = rating
 
     open suspend fun answerCardInner(rating: Rating) {
         // Legacy tests assume they can call answerCard() even outside of Reviewer
@@ -1665,7 +1669,7 @@ abstract class AbstractFlashcardViewer :
         return true
     }
 
-    private suspend fun stopCardMediaPlayer() {
+    protected suspend fun stopCardMediaPlayer() {
         cardMediaPlayer.stop()
         ReadText.stopTts()
     }

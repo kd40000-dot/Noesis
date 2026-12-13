@@ -51,6 +51,10 @@ class EaseButton(
         params.height = params.height * scale / 100
     }
 
+    fun setRatingEnabled(enabled: Boolean) {
+        layout.isEnabled = enabled
+    }
+
     fun setVisibility(visibility: Int) {
         layout.visibility = visibility
     }
