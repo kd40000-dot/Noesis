@@ -9,9 +9,11 @@ import com.ichi2.anki.common.annotations.NeedsTest
 import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.libanki.Field
+import com.ichi2.anki.noesis.TypedAttemptResult
 import com.ichi2.anki.noesis.answerNormalizer
 import com.ichi2.anki.noesis.compareAcceptedAnswers
 import com.ichi2.anki.noesis.enabledAlternatives
+import com.ichi2.anki.noesis.typedAttemptResult
 import com.ichi2.anki.servicelayer.LanguageHintService
 import com.ichi2.anki.servicelayer.LanguageHintService.languageHint
 import org.intellij.lang.annotations.Language
@@ -43,6 +45,9 @@ class TypeAnswer private constructor(
     private val originalExpected: String,
     private val alternatives: List<String>,
 ) {
+    internal var attemptResult = TypedAttemptResult.UNKNOWN
+        private set
+
     val font = field.font
     val fontSize = field.fontSize
 
@@ -64,6 +69,8 @@ class TypeAnswer private constructor(
                     this::compareAnswer,
                 )
             }
+
+        attemptResult = typedAttemptResult(typedAnswer, answerComparison)
 
         @Language("HTML")
         val repl = """<div style="font-family: '$font'; font-size: ${fontSize}px">$answerComparison</div>"""

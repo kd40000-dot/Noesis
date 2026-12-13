@@ -84,3 +84,15 @@ internal object TypedRetryPolicy {
             .filter { decide(options, inRetry, result, firstExposure, it) != TypedRetryDecision.Blocked }
             .toSet()
 }
+
+/** Classify the exact comparison that is rendered, never a separate fuzzy match. */
+internal fun typedAttemptResult(
+    input: String,
+    comparison: String,
+): TypedAttemptResult =
+    when {
+        input.isBlank() -> TypedAttemptResult.BLANK
+        isCorrectComparison(comparison) -> TypedAttemptResult.CORRECT
+        "<span class=typeBad>" in comparison || "<span class=typeMissed>" in comparison -> TypedAttemptResult.INCORRECT
+        else -> TypedAttemptResult.UNKNOWN
+    }

@@ -4,15 +4,18 @@ package com.ichi2.anki.cardviewer
 
 import android.content.SharedPreferences
 import android.content.res.Resources
+import android.text.TextUtils
 import androidx.annotation.VisibleForTesting
 import com.ichi2.anki.CollectionManager
 import com.ichi2.anki.R
 import com.ichi2.anki.libanki.Card
 import com.ichi2.anki.libanki.Collection
 import com.ichi2.anki.noesis.AnswerNormalizer
+import com.ichi2.anki.noesis.TypedAttemptResult
 import com.ichi2.anki.noesis.answerNormalizer
 import com.ichi2.anki.noesis.compareAcceptedAnswers
 import com.ichi2.anki.noesis.enabledAlternatives
+import com.ichi2.anki.noesis.typedAttemptResult
 import com.ichi2.anki.servicelayer.LanguageHint
 import com.ichi2.anki.servicelayer.LanguageHintService.languageHint
 import org.intellij.lang.annotations.Language
@@ -50,6 +53,10 @@ class TypeAnswer(
 
     /** What the learner actually typed (externally mutable) */
     var input = ""
+
+    internal var retryQuestionInput = ""
+    internal var attemptResult = TypedAttemptResult.NOT_TYPED
+        private set
 
     /** Font face of the 'compare to' field */
     var font = ""
@@ -93,6 +100,7 @@ class TypeAnswer(
         correct = null
         normalizer = null
         alternatives = emptyList()
+        attemptResult = TypedAttemptResult.NOT_TYPED
         val q = card.question(col)
         val m = PATTERN.matcher(q)
         if (!m.find()) {
@@ -135,6 +143,7 @@ class TypeAnswer(
             else -> {
                 warning = null
                 normalizer = col.answerNormalizer(card.currentDeckId())
+                attemptResult = TypedAttemptResult.UNKNOWN
             }
         }
     }
@@ -174,12 +183,15 @@ class TypeAnswer(
                     .append(size)
                     .append("px;\" ")
             }
+            if (retryQuestionInput.isNotEmpty()) {
+                append("value=\"").append(TextUtils.htmlEncode(retryQuestionInput)).append("\" ")
+            }
             append(">\n</center>\n")
         } else {
             append("<span id=\"typeans\" class=\"typePrompt")
             append("\">........</span>")
         }
-        return m.replaceAll(sb.toString())
+        return m.replaceAll(Matcher.quoteReplacement(sb.toString()))
     }
 
     /**
@@ -228,6 +240,9 @@ class TypeAnswer(
                 normalizer,
                 CollectionManager::compareAnswer,
             )
+        if (correct != null && correctAnswer == correct && m.find()) {
+            attemptResult = typedAttemptResult(userAnswer, comparisonText)
+        }
         append(Matcher.quoteReplacement(comparisonText))
         return m.replaceAll(sb.toString())
     }

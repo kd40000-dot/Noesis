@@ -93,6 +93,14 @@ class TypedRetryPolicyTest {
         assertEquals(TypedRetryDecision.Blocked, decide(enabled, TypedAttemptResult.CORRECT, Rating.UNRECOGNIZED))
     }
 
+    @Test
+    fun `classify native feedback without guessing unknown or blank inputs`() {
+        assertEquals(TypedAttemptResult.BLANK, typedAttemptResult("", "<code id=typeans>answer</code>"))
+        assertEquals(TypedAttemptResult.CORRECT, typedAttemptResult("a", "<code id=typeans><span class=typeGood>a</span></code>"))
+        assertEquals(TypedAttemptResult.INCORRECT, typedAttemptResult("a", "<code id=typeans><span class=typeMissed>b</span></code>"))
+        assertEquals(TypedAttemptResult.UNKNOWN, typedAttemptResult("a", "unrecognized"))
+    }
+
     private fun decide(
         options: TypedRetryOptions,
         result: TypedAttemptResult,
