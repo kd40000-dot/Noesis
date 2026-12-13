@@ -120,6 +120,7 @@ class ReviewerViewModel(
     private val stateMutationKey = repository.generateStateMutationKey()
     private val stateMutationJs: Deferred<String> = asyncIO { repository.getCustomSchedulingJs() }
     private var typedAnswer = ""
+    private var episodeInitialized = false
     private var retryOptions = TypedRetryOptions()
     private var retryAttempts = 0
     private var retryResult = TypedAttemptResult.NOT_TYPED
@@ -175,6 +176,12 @@ class ReviewerViewModel(
         Timber.v("ReviewerViewModel::onPageFinished %b", isAfterRecreation)
         if (isAfterRecreation) {
             launchCatchingIO {
+                if (!episodeInitialized && withCol { typedRetryOptions(currentCard.await().currentDeckId()) }.enabled) {
+                    // An interrupted process has no trustworthy typed input or pending rating.
+                    // Restart on the question rather than grade a stale restored answer.
+                    updateCurrentCard()
+                    return@launchCatchingIO
+                }
                 // TODO handle "Don't keep activities"
                 if (showingAnswer.value) {
                     showAnswer()
@@ -639,6 +646,7 @@ class ReviewerViewModel(
         retainedRetryInput = ""
         typedAnswer = ""
         retryOptions = withCol { typedRetryOptions(card.currentDeckId()) }
+        episodeInitialized = true
         setupAnswerTimer(card)
         autoAdvance.onCardChange(card)
         onCardUpdatedFlow.emit(Unit) // must be before showQuestion()
@@ -706,15 +714,7 @@ class ReviewerViewModel(
         val state = queueState.await() ?: return
 
         val nextTimes = AnswerButtonsNextTime.from(state)
-        fun label(rating: Rating): String =
-            when (val decision = retryDecisionsFlow.value[rating]) {
-                TypedRetryDecision.Retry, TypedRetryDecision.Blocked -> ""
-                is TypedRetryDecision.Commit -> nextTimes.forRating(decision.rating)
-                null -> nextTimes.forRating(rating)
-            }
-        answerButtonsNextTimeFlow.emit(
-            AnswerButtonsNextTime(label(Rating.AGAIN), label(Rating.HARD), label(Rating.GOOD), label(Rating.EASY)),
-        )
+        answerButtonsNextTimeFlow.emit(nextTimes)
     }
 
     private suspend fun editNoteTags() {

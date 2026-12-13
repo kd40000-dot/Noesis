@@ -105,6 +105,14 @@ class PreferencesAnalyticsTest : RobolectricTest() {
             R.string.noesis_norm_normalize_dashes_key,
             R.string.noesis_norm_hyphens_as_spaces_key,
             R.string.noesis_norm_ignore_word_order_key,
+            // Noesis collection-scoped retry settings: do not report their values.
+            R.string.noesis_retry_screen_key,
+            R.string.noesis_retry_enabled_key,
+            R.string.noesis_retry_exempt_blank_key,
+            R.string.noesis_retry_manual_key,
+            R.string.noesis_retry_require_correct_key,
+            R.string.noesis_retry_clear_input_key,
+            R.string.noesis_retry_counter_key,
             // Security-sensitive settings (GHSL-2026-084)
             R.string.pref_allow_dangerous_js_api, // allow_dangerous_js_api
             // Security-sensitive settings (GHSL-2026-085)

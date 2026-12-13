@@ -1602,8 +1602,8 @@ open class Reviewer :
     override suspend fun resolveReviewRating(rating: Rating): Rating? {
         if (!retryOptions.enabled && retryAttempts == 0) return rating
         val card = currentCard ?: return null
-        if (!isDisplayingAnswer) return null
         val result = typeAnswer?.attemptResult ?: TypedAttemptResult.NOT_TYPED
+        if (!isDisplayingAnswer && (retryAttempts > 0 || result != TypedAttemptResult.NOT_TYPED)) return null
         return when (val decision = TypedRetryPolicy.decide(retryOptions, retryAttempts > 0, result, card.reps == 0, rating)) {
             is TypedRetryDecision.Commit -> decision.rating
             TypedRetryDecision.Blocked -> null
@@ -1924,6 +1924,10 @@ open class Reviewer :
 
     override fun onCardEdited(card: Card) {
         super.onCardEdited(card)
+        if (retryAttempts > 0 || (retryOptions.enabled && typeAnswer?.correct != null)) {
+            displayAnswer = false
+            statesMutated = false
+        }
         retryAttempts = 0
         retainedRetryInput = ""
         typeAnswer?.retryQuestionInput = ""

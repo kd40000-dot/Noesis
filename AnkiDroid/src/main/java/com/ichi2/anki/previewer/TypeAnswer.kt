@@ -70,7 +70,8 @@ class TypeAnswer private constructor(
                 )
             }
 
-        attemptResult = typedAttemptResult(typedAnswer, answerComparison)
+        attemptResult =
+            if (expectedAnswer.isBlank()) TypedAttemptResult.NOT_TYPED else typedAttemptResult(typedAnswer, answerComparison)
 
         @Language("HTML")
         val repl = """<div style="font-family: '$font'; font-size: ${fontSize}px">$answerComparison</div>"""

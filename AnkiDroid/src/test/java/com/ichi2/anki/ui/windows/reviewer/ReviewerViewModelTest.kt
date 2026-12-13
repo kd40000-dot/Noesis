@@ -8,6 +8,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import anki.scheduler.CardAnswer.Rating
 import app.cash.turbine.test
 import com.ichi2.anki.RobolectricTest
+import com.ichi2.anki.noesis.TypedRetryDecision
+import com.ichi2.anki.noesis.TypedRetrySetting
+import com.ichi2.anki.noesis.typedRetrySettings
 import com.ichi2.anki.utils.ext.cardStateCustomizer
 import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.After
@@ -120,6 +123,50 @@ class ReviewerViewModelTest : RobolectricTest() {
                 viewModel.answerCard(Rating.GOOD)
                 advanceUntilIdle()
                 assertEquals(1, col.getCard(card.id).reps)
+            }
+        }
+
+    @Test
+    fun `typed retries create exactly one native Again review`() =
+        runTest {
+            val card = addBasicWithTypingNote("question", "correct").firstCard()
+            col.typedRetrySettings().setGlobal(TypedRetrySetting.ENABLED, true)
+            val viewModel = ReviewerViewModel(SavedStateHandle()).also { viewModelStore.put("reviewer", it) }
+            viewModel.onPageFinished(false)
+            advanceUntilIdle()
+
+            viewModel.onTypedAnswerResultFlow.test {
+                viewModel.onShowAnswer()
+                awaitItem().complete("wrong")
+                advanceUntilIdle()
+                assertTrue(viewModel.showingAnswer.value)
+                assertEquals(TypedRetryDecision.Retry, viewModel.retryDecisionsFlow.value[Rating.AGAIN])
+                viewModel.answerCard(Rating.AGAIN)
+                advanceUntilIdle()
+                assertFalse(viewModel.showingAnswer.value)
+                assertEquals(card.id, viewModel.getCardId())
+                assertEquals(0, col.getCard(card.id).reps)
+                assertEquals(0, col.db.queryScalar("select count(*) from revlog where cid = ?", card.id))
+
+                viewModel.onShowAnswer()
+                awaitItem().complete("still wrong")
+                advanceUntilIdle()
+                viewModel.answerCard(Rating.AGAIN)
+                advanceUntilIdle()
+                assertFalse(viewModel.showingAnswer.value)
+                assertEquals(0, col.getCard(card.id).reps)
+                assertEquals(0, col.db.queryScalar("select count(*) from revlog where cid = ?", card.id))
+
+                viewModel.onShowAnswer()
+                awaitItem().complete("correct")
+                advanceUntilIdle()
+                assertEquals(TypedRetryDecision.Commit(Rating.AGAIN), viewModel.retryDecisionsFlow.value[Rating.GOOD])
+                viewModel.answerCard(Rating.GOOD)
+                advanceUntilIdle()
+                assertEquals(1, col.getCard(card.id).reps)
+                assertEquals(1, col.db.queryScalar("select count(*) from revlog where cid = ?", card.id))
+                assertEquals(1, col.db.queryScalar("select ease from revlog where cid = ?", card.id))
+                cancelAndIgnoreRemainingEvents()
             }
         }
 }

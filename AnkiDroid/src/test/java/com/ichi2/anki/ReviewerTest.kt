@@ -7,6 +7,7 @@ import android.app.Application
 import android.content.Intent
 import android.view.Menu
 import android.view.View
+import android.widget.EditText
 import androidx.annotation.CheckResult
 import androidx.core.content.edit
 import androidx.core.os.BundleCompat
@@ -38,6 +39,8 @@ import com.ichi2.anki.libanki.testutils.ext.BASIC_NOTE_TYPE_NAME
 import com.ichi2.anki.libanki.testutils.ext.addNote
 import com.ichi2.anki.libanki.testutils.ext.newNote
 import com.ichi2.anki.model.CardStateFilter
+import com.ichi2.anki.noesis.TypedRetrySetting
+import com.ichi2.anki.noesis.typedRetrySettings
 import com.ichi2.anki.observability.undoableOp
 import com.ichi2.anki.preferences.PreferenceTestUtils
 import com.ichi2.anki.reviewer.ActionButtonStatus
@@ -78,6 +81,37 @@ class ReviewerTest : RobolectricTest() {
             }
         }
     }
+
+    @Test
+    fun `typed Again repeats without a review and correct retry commits Again`() =
+        runTest {
+            val card = addBasicWithTypingNote("question", "correct").firstCard()
+            col.typedRetrySettings().setGlobal(TypedRetrySetting.ENABLED, true)
+            targetContext.sharedPrefs().edit { putBoolean("useInputTag", false) }
+            val reviewer = startReviewer()
+            advanceRobolectricLooper()
+
+            val input = reviewer.findViewById<EditText>(R.id.answer_field)
+            input.setText("wrong")
+            reviewer.displayCardAnswer()
+            advanceRobolectricLooper()
+            reviewer.answerCard(Rating.AGAIN)
+            advanceRobolectricLooper()
+
+            assertFalse(reviewer.isDisplayingAnswer)
+            assertEquals(card.id, reviewer.currentCard!!.id)
+            assertEquals(0, col.getCard(card.id).reps)
+            assertEquals(0, col.db.queryScalar("select count(*) from revlog where cid = ?", card.id))
+
+            input.setText("correct")
+            reviewer.displayCardAnswer()
+            advanceRobolectricLooper()
+            reviewer.answerCard(Rating.GOOD)
+            advanceRobolectricLooper()
+            assertEquals(1, col.getCard(card.id).reps)
+            assertEquals(1, col.db.queryScalar("select count(*) from revlog where cid = ?", card.id))
+            assertEquals(1, col.db.queryScalar("select ease from revlog where cid = ?", card.id))
+        }
 
     @Test
     fun testOnSelectedTags() {
